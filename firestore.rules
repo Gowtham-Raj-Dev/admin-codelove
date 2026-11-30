@@ -104,6 +104,109 @@ service cloud.firestore {
       }
     }
 
+    // Community Messages across all *.codelove.in sites:
+    // - Anyone may read non-hidden messages/replies for a site, post a message or reply (with up to 2 compressed images), or +1 votes.
+    // - Message authors hold a local browser secret; edits/soft-deletes prove sha256(editProof) == ownerHash and rotate ownerHash/rev.
+    // - Only the owner (admin.codelove.in) may post as isAuthor=true (Gowtham · Author), read hidden items, pin, hide, change status, or hard-delete.
+    function okCommSite(s) {
+      return s is string && s.matches('^(([a-z0-9-]+\\.)*codelove\\.in|localhost)$');
+    }
+    function okHash(h) {
+      return h is string && h.matches('^[a-f0-9]{64}$');
+    }
+    function validProof(proof, expectedHash) {
+      return proof is string
+        && proof.size() == 64
+        && expectedHash is string
+        && expectedHash.size() == 64
+        && hashing.sha256(proof.toUtf8()).toHexString().lower() == expectedHash;
+    }
+    function validOwner(resData, reqData) {
+      return ('ownerHash' in resData && resData.ownerHash is string && resData.ownerHash.size() == 64)
+        ? validProof(reqData.get('editProof', ''), resData.ownerHash)
+        : ('vid' in resData && resData.vid is string && resData.vid.size() >= 8 && reqData.get('editProof', '') == resData.vid);
+    }
+    function okImages(imgs) {
+      return imgs is list
+        && imgs.size() <= 2
+        && (imgs.size() < 1 || (imgs[0] is string && imgs[0].size() <= 280000 && imgs[0].matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$')))
+        && (imgs.size() < 2 || (imgs[1] is string && imgs[1].size() <= 280000 && imgs[1].matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$')));
+    }
+    match /community/{id} {
+      allow read: if isOwner() || resource.data.hidden == false;
+      allow create: if id.matches('^[a-zA-Z0-9_-]{8,40}$')
+        && request.resource.data.keys().hasOnly(['site', 'name', 'category', 'topic', 'message', 'images', 'page', 'vid', 'ownerHash', 'rev', 'votes', 'replyCount', 'hidden', 'pinned', 'status', 'createdAt'])
+        && okCommSite(request.resource.data.site)
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 50
+        && request.resource.data.category in ['feedback', 'suggestion', 'feature', 'bug', 'question']
+        && request.resource.data.topic is string && request.resource.data.topic.size() <= 60
+        && request.resource.data.message is string && request.resource.data.message.size() >= 1 && request.resource.data.message.size() <= 1500
+        && okImages(request.resource.data.images)
+        && request.resource.data.page is string && request.resource.data.page.size() <= 200
+        && request.resource.data.vid is string && request.resource.data.vid.size() <= 40
+        && okHash(request.resource.data.ownerHash)
+        && request.resource.data.rev == 0
+        && request.resource.data.votes == 0
+        && request.resource.data.replyCount == 0
+        && request.resource.data.hidden == false
+        && request.resource.data.pinned == false
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner()
+        || (resource.data.hidden == false
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['votes'])
+            && request.resource.data.votes is int
+            && request.resource.data.votes == resource.data.votes + 1)
+        || (resource.data.hidden == false
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['replyCount'])
+            && request.resource.data.replyCount is int
+            && request.resource.data.replyCount == resource.data.get('replyCount', 0) + 1)
+        || (resource.data.hidden == false
+            && validOwner(resource.data, request.resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['category', 'topic', 'message', 'images', 'ownerHash', 'rev', 'editProof', 'editedAt'])
+            && request.resource.data.category in ['feedback', 'suggestion', 'feature', 'bug', 'question']
+            && request.resource.data.topic is string && request.resource.data.topic.size() <= 60
+            && request.resource.data.message is string && request.resource.data.message.size() >= 1 && request.resource.data.message.size() <= 1500
+            && okImages(request.resource.data.images)
+            && okHash(request.resource.data.ownerHash)
+            && request.resource.data.ownerHash != resource.data.get('ownerHash', '')
+            && request.resource.data.rev == resource.data.get('rev', 0) + 1
+            && request.resource.data.editedAt == request.time)
+        || (resource.data.hidden == false
+            && validOwner(resource.data, request.resource.data)
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden', 'deletedByOwner', 'editProof'])
+            && request.resource.data.hidden == true
+            && request.resource.data.deletedByOwner == true);
+      allow delete: if isOwner();
+
+      match /replies/{rid} {
+        allow read: if isOwner() || resource.data.hidden == false;
+        allow create: if isOwner()
+          || (rid.matches('^[a-zA-Z0-9_-]{8,40}$')
+              && exists(/databases/$(database)/documents/community/$(id))
+              && get(/databases/$(database)/documents/community/$(id)).data.hidden == false
+              && request.resource.data.keys().hasOnly(['site', 'name', 'isAuthor', 'message', 'images', 'vid', 'ownerHash', 'rev', 'hidden', 'createdAt'])
+              && okCommSite(request.resource.data.site)
+              && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 50
+              && request.resource.data.isAuthor == false
+              && request.resource.data.message is string && request.resource.data.message.size() >= 1 && request.resource.data.message.size() <= 1500
+              && okImages(request.resource.data.images)
+              && request.resource.data.vid is string && request.resource.data.vid.size() <= 40
+              && okHash(request.resource.data.ownerHash)
+              && request.resource.data.rev == 0
+              && request.resource.data.hidden == false
+              && request.resource.data.createdAt == request.time);
+        allow update: if isOwner()
+          || (resource.data.hidden == false
+              && resource.data.isAuthor == false
+              && validProof(request.resource.data.get('editProof', ''), resource.data.get('ownerHash', ''))
+              && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['hidden', 'deletedByOwner', 'editProof'])
+              && request.resource.data.hidden == true
+              && request.resource.data.deletedByOwner == true);
+        allow delete: if isOwner();
+      }
+    }
+
     match /{document=**} {
       allow read, write: if false;
     }

@@ -394,6 +394,7 @@
   window.OWN = {
     route,
     init,
+    viewSignIn,
     signOut: () => auth && auth.signOut(),
     clear: () => cache.clear(),
     stop: () => { if (liveRender) liveListeners.delete(liveRender); liveRender = null; },

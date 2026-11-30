@@ -10,7 +10,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
-  <link rel="stylesheet" href="style.css?v=20261127b">
+  <link rel="stylesheet" href="style.css?v=20261130b">
 </head>
 <body>
   <div class="shell">
@@ -19,22 +19,20 @@
         <a class="brand" href="#/reports"><span class="logo" aria-hidden="true"></span><span>CodeLove <b>Admin</b></span></a>
         <button class="icon-btn side-close" id="sideClose" aria-label="Close menu"></button>
       </div>
-      <div class="side-filters" role="group" aria-label="Filters">
-        <button type="button" class="dd" id="rangeBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Date range"></button>
-        <div class="sf-row">
-          <button type="button" class="dd" id="siteBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Site"></button>
-          <button type="button" class="icon-btn" id="refresh" title="Reload data" aria-label="Reload data"></button>
-        </div>
-      </div>
       <nav class="nav" id="nav"></nav>
     </aside>
     <div class="scrim" id="scrim"></div>
 
     <div class="main">
-      <!-- top bar: live count + account on the right; on phones also the menu button and brand (the sidebar is a drawer there) -->
+      <!-- top bar: date/site filters + refresh on the left; live count + account on the right; on phones also the menu button and brand -->
       <header class="mtop">
         <button class="icon-btn menu-btn" id="menuBtn" aria-label="Open menu"></button>
         <a class="top-brand" href="#/reports" aria-label="CodeLove Admin home"><span class="logo" aria-hidden="true"></span><span>CodeLove <b>Admin</b></span></a>
+        <div class="top-filters" role="group" aria-label="Filters">
+          <button type="button" class="dd" id="rangeBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Date range"></button>
+          <button type="button" class="dd" id="siteBtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Site"></button>
+          <button type="button" class="icon-btn" id="refresh" title="Reload data" aria-label="Reload data"></button>
+        </div>
         <div class="top-right">
           <a href="#/live" class="live-pill" id="liveBadge" hidden></a>
           <button type="button" class="acct-btn" id="accountBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Account and settings"></button>
@@ -60,8 +58,9 @@
   <script src="report.js?v=20261127b"></script>
   <script src="dash.js?v=20261127b"></script>
   <script src="ads.js?v=20261127b"></script>
-  <script src="tools.js?v=20261127b"></script>
-  <script src="tools2.js?v=20261127b"></script>
-  <script src="app.js?v=20261127b"></script>
+  <script src="tools.js?v=20261130a"></script>
+  <script src="tools2.js?v=20261130a"></script>
+  <script src="comm.js?v=20261130b"></script>
+  <script src="app.js?v=20261130b"></script>
 </body>
 </html>

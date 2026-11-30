@@ -17,6 +17,7 @@
 
   const NAV = [
     { src: 'rep', tabLabel: 'Dashboard', title: 'Dashboard', ic: 'grid', items: [['overview', 'Overview', 'overview'], ['daily', 'Daily report', 'report'], ['history', 'History', 'history']] },
+    { src: 'comm', tabLabel: 'Community', title: 'Community', ic: 'chat', items: [['overview', 'Inbox', 'chat'], ['sites', 'By site', 'globe']] },
     { src: 'own', tabLabel: 'Analytics', title: 'CodeLove Analytics', ic: 'heart', items: [['overview', 'Overview', 'overview'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live'], ['tracker', 'Tracker', 'code']] },
     { src: 'ga', tabLabel: 'Google Analytics', title: 'Google Analytics', ic: 'bars', items: [['overview', 'Overview', 'overview'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live']] },
     { src: 'gsc', tabLabel: 'Google Search', title: 'Google Search', ic: 'search', items: [['overview', 'Keywords', 'key'], ['pages', 'Pages', 'pages'], ['index', 'Index status', 'task'], ['missing', 'Not showing', 'eyeoff']] },
@@ -28,8 +29,8 @@
   const itemIcon = (src, tab, ic) => (src === 'tools' && tab === 'speed' ? CL.logo('speed', 'item-logo') : '') || icon(ic);
   // Last sub-page opened in each section, so going back to a tab returns to where you were.
   const lastTab = {};
-  const BASE = { own: '#', ga: '#/ga', gsc: '#/search', rep: '#/reports', ads: '#/adsense', tools: '#/tools' };
-  const SECTION = { own: () => OWN, ga: () => GA, gsc: () => GSC, rep: () => REP, ads: () => ADS, tools: () => TOOLS };
+  const BASE = { own: '#', ga: '#/ga', gsc: '#/search', rep: '#/reports', ads: '#/adsense', tools: '#/tools', comm: '#/community' };
+  const SECTION = { own: () => OWN, ga: () => GA, gsc: () => GSC, rep: () => REP, ads: () => ADS, tools: () => TOOLS, comm: () => COMM };
 
   function parse() {
     const raw = (location.hash || '#/').slice(1) || '/';
@@ -37,7 +38,7 @@
     let path = qi >= 0 ? raw.slice(0, qi) : raw;
     const params = new URLSearchParams(qi >= 0 ? raw.slice(qi + 1) : '');
     let src = 'own';
-    for (const [s, pre] of [['ga', '/ga'], ['gsc', '/search'], ['rep', '/reports'], ['ads', '/adsense'], ['tools', '/tools']]) if (path === pre || path.startsWith(pre + '/')) { src = s; path = path.slice(pre.length) || '/'; }
+    for (const [s, pre] of [['ga', '/ga'], ['gsc', '/search'], ['rep', '/reports'], ['ads', '/adsense'], ['tools', '/tools'], ['comm', '/community']]) if (path === pre || path.startsWith(pre + '/')) { src = s; path = path.slice(pre.length) || '/'; }
     let site = params.get('site') || null, tab = 'overview';
     if (path.startsWith('/site/')) site = decodeURIComponent(path.slice(6));
     else if (path.startsWith('/pages')) tab = 'pages';
@@ -47,6 +48,7 @@
     else if (path.startsWith('/index') && src === 'gsc') tab = 'index';
     else if (src === 'ads' && path.startsWith('/sites')) tab = 'sites';
     else if (src === 'ads' && path.startsWith('/setup')) tab = 'setup';
+    else if (src === 'comm' && path.startsWith('/sites')) tab = 'sites';
     // Braces matter: without them the 'rep' branch became the else of the tools loop's inner if,
     // so #/reports/daily and #/reports/history always fell back to the Dashboard.
     else if (src === 'tools') { for (const t of ['checker', 'speed', 'utm', 'links', 'broken', 'uptime', 'ranks']) if (path.startsWith('/' + t)) tab = t; }
@@ -67,14 +69,14 @@
   // connection dot per data source: on = ready, warn = Google token expired (one click to reconnect), off = not connected
   function srcState(src) {
     if (src === 'rep' || src === 'tools') return null;
-    if (src === 'own') return OWN.user() ? ['on', 'Signed in'] : ['off', 'Signed out'];
+    if (src === 'own' || src === 'comm') return OWN.user() ? ['on', 'Signed in'] : ['off', 'Signed out'];
     const sc = src === 'ga' ? CL.GA_SCOPE : src === 'ads' ? CL.ADS_SCOPE : CL.GSC_SCOPE;
     return CL.gAuth.has(sc) ? ['on', 'Connected'] : CL.gAuth.known(sc) ? ['warn', 'Needs reconnect'] : ['off', 'Not connected'];
   }
   const dot = (src) => { const s = srcState(src); return s ? `<span class="nav-dot ${s[0]}" title="${esc(s[1])}"></span>` : ''; };
   // Sidebar: every section as an accordion group, only one open at a time (the current section opens by itself).
   let openSrc = null;
-  const ACC_COLOR = { rep: '#7c7cf5', own: '#ec5f9e', ga: '#f2a33a', gsc: '#2fbf71', ads: '#3d8bfd', tools: '#14b8a6' };
+  const ACC_COLOR = { rep: '#7c7cf5', comm: '#8b5cf6', own: '#ec5f9e', ga: '#f2a33a', gsc: '#2fbf71', ads: '#3d8bfd', tools: '#14b8a6' };
   function renderNav() {
     if (openSrc === null) openSrc = state.src;
     $('#nav').innerHTML = NAV.map((g) => {
@@ -85,7 +87,12 @@
         <button type="button" class="acc-head" aria-expanded="${open}" aria-controls="acc-${g.src}"><span class="acc-ic${CL.logo(g.src) ? ' has-logo' : ''}">${groupIcon(g)}</span><span class="acc-title"><span class="acc-name">${esc(g.title)}</span>${sub}</span>${icon('chev', 'acc-chev')}</button>
         <div class="acc-body" id="acc-${g.src}"><div class="acc-inner">${g.items.map(([tab, label, ic]) => {
           const on = cur && (state.tab === tab || (tab === 'history' && (state.tab === 'view' || state.tab === 'compare')));
-          return `<a href="${link({ src: g.src, tab, site: tab === 'tracker' ? null : state.site })}" class="nav-item${on ? ' on' : ''}"${on ? ' aria-current="page"' : ''}${open ? '' : ' tabindex="-1"'}>${itemIcon(g.src, tab, ic)}<span>${label}</span>${g.src === 'own' && tab === 'live' ? '<span class="nav-count" data-live-count hidden></span>' : ''}</a>`;
+          const badge = g.src === 'own' && tab === 'live'
+            ? '<span class="nav-count" data-live-count hidden></span>'
+            : g.src === 'comm' && tab === 'overview'
+              ? '<span class="nav-count" data-comm-open hidden></span>'
+              : '';
+          return `<a href="${link({ src: g.src, tab, site: tab === 'tracker' ? null : state.site })}" class="nav-item${on ? ' on' : ''}"${on ? ' aria-current="page"' : ''}${open ? '' : ' tabindex="-1"'}>${itemIcon(g.src, tab, ic)}<span>${label}</span>${badge}</a>`;
         }).join('')}</div></div></div>`;
     }).join('');
   }
@@ -118,10 +125,11 @@
     const repOther = state.src === 'rep' && ['history', 'view', 'compare'].includes(state.tab);
     const adsOther = state.src === 'ads' && state.tab !== 'overview';
     const tools = state.src === 'tools', toolsNoSite = tools && !['overview', 'speed', 'checker', 'broken', 'ranks'].includes(state.tab);
-    rb.disabled = state.tab === 'live' || state.tab === 'tracker' || repOther || adsOther || (tools && state.tab !== 'ranks');
-    rb.title = rb.disabled ? (repOther ? 'Saved reports keep the range they were made with' : 'Live and Tracker are not date based') : '';
+    const commSites = state.src === 'comm' && state.tab === 'sites';
+    rb.disabled = state.tab === 'live' || state.tab === 'tracker' || repOther || adsOther || state.src === 'comm' || (tools && state.tab !== 'ranks');
+    rb.title = rb.disabled ? (repOther ? 'Saved reports keep the range they were made with' : 'This page is not date based') : '';
     sb.innerHTML = `${state.site ? favicon(state.site) : icon('globe')}<span class="dd-text"><b>${esc(state.site || 'All sites')}</b></span>${icon('chev')}`;
-    sb.disabled = state.tab === 'tracker' || repOther || adsOther || toolsNoSite;
+    sb.disabled = state.tab === 'tracker' || repOther || adsOther || toolsNoSite || commSites;
     $('#refresh').innerHTML = icon('refresh');
   }
 
@@ -180,7 +188,7 @@
   $('#refresh').addEventListener('click', () => {
     const b = $('#refresh');
     b.classList.add('spin'); setTimeout(() => b.classList.remove('spin'), 700);
-    OWN.clear(); GA.clear(); GSC.clear(); REP.clear(); ADS.clear(); TOOLS.clear(); route();
+    OWN.clear(); GA.clear(); GSC.clear(); REP.clear(); ADS.clear(); TOOLS.clear(); COMM.clear(); route();
   });
 
   // ---------- account + theme ----------
@@ -240,9 +248,9 @@
   document.addEventListener('pointerdown', () => {
     const G = CL.gAuth;
     if (renewing || G.token() || !(G.known(CL.GA_SCOPE) || G.known(CL.GSC_SCOPE))) return;
-    if (state.src === 'own') return; // CodeLove Analytics doesn't use Google data
+    if (state.src === 'own' || state.src === 'comm') return; // CodeLove Analytics & Community don't use Google OAuth token
     renewing = true;
-    G.renew(true).then(() => { if (state.src !== 'own') route(); }, () => {}).finally(() => { renewing = false; });
+    G.renew(true).then(() => { if (state.src !== 'own' && state.src !== 'comm') route(); }, () => {}).finally(() => { renewing = false; });
   }, true);
   // charts read CSS colours at draw time; redraw them when the OS theme flips
   matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (theme() === 'system') route(); });
@@ -252,7 +260,7 @@
     const id = ++renderId;
     const alive = () => id === renderId;
     hideTip(); closePop(false);
-    OWN.stop(); GA.stop();
+    OWN.stop(); GA.stop(); COMM.stop();
     const prev = state;
     state = parse();
     lastTab[state.src] = state.tab;
@@ -261,6 +269,7 @@
     document.body.dataset.src = state.src;
     renderNav(); renderFilters(); renderAccount();
     OWN.updateBadge();
+    COMM.updateBadge();
     const ctx = { R: currentRange(), alive, site: state.site, tab: state.tab, params: state.params };
     SECTION[state.src]().route(ctx);
     if (prev.tab !== state.tab || prev.src !== state.src) scrollTo({ top: 0 });
@@ -269,6 +278,6 @@
 
   OWN.init();
   TOOLS2.startUptime(); // background uptime checks + red alert on every page when a site is down
-  OWN.onAuth(() => { renderAccount(); renderNav(); OWN.updateBadge(); if (state.src === 'own') route(); });
+  OWN.onAuth(() => { renderAccount(); renderNav(); OWN.updateBadge(); COMM.watch(); COMM.updateBadge(); if (state.src === 'own' || state.src === 'comm') route(); });
   route();
 })();
