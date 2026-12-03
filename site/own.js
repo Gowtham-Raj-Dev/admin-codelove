@@ -4,7 +4,9 @@
  * Every number shown here is read from those documents — nothing is sampled or made up. */
 (() => {
   'use strict';
-  const { $, num, compact, dur, durAxis, esc, div, iso, addDays, istToday, fmtDate, rangeText, eachDay, kpiChart, columns, sparkline, deltaHtml, table, barList, favicon, icon, pageHead, loading, paint, el } = CL;
+  const { $, store, num, compact, dur, durAxis, esc, div, iso, addDays, istToday, fmtDate, rangeText, eachDay, kpiChart, columns, sparkline, deltaHtml, table, barList, favicon, icon, pageHead, loading, paint, el } = CL;
+  const hideBots = () => store.get('cl_own_hide_bots') !== '0';
+  const isBotSpike = (t) => !!(t && (t.u || 0) >= 10 && div(t.sec || 0, t.u) <= 5 && ((t.c || 0) <= 1 || div(t.c || 0, t.u) < 0.02));
   const ADMIN = window.ADMIN_CONFIG || {};
   const CFG = ADMIN.firebase || {};
   const OWNER = ADMIN.ownerEmail || '';
@@ -54,7 +56,8 @@
   async function load(R, onlySite) {
     const raw = await getDays(R.prevStart, R.end);
     const sites = {};
-    const get = (site) => (sites[site] ||= { site, host: hostOf(site), cur: T0(), prev: T0(), daily: {}, pages: {}, h: {}, r: {}, dev: {}, tz: {}, clk: {}, br: {} });
+    const get = (site) => (sites[site] ||= { site, host: hostOf(site), cur: T0(), prev: T0(), daily: {}, pages: {}, h: {}, r: {}, dev: {}, tz: {}, clk: {}, br: {}, botDays: [] });
+    const filtering = hideBots();
     // Every listed site gets a card, even with no data yet.
     if (onlySite) get(onlySite); else (ADMIN.sites || []).forEach((h) => get(siteOf(h)));
     for (const day in raw) {
@@ -63,6 +66,11 @@
         // All-sites views: only *.codelove.in (localhost = test data, only on its own page).
         if (onlySite ? site !== onlySite : !/(^|_)codelove_in$/.test(site)) continue;
         const d = raw[day][site] || {}, S = get(site);
+        const spike = isBotSpike(d.t);
+        if (spike && inCur) {
+          S.botDays.push({ day, site, host: hostOf(site), u: d.t.u || 0, v: d.t.v || 0, sec: d.t.sec || 0, c: d.t.c || 0 });
+        }
+        if (filtering && spike) continue;
         if (!inCur) { addT(S.prev, d.t); continue; }
         addT(S.cur, d.t);
         S.daily[day] = { ...T0(), ...(d.t || {}) };
@@ -225,6 +233,49 @@
     <li><b>Time spent</b> counts only while the tab is visible and the person was active in the last 5 min (or a video is playing).</li>
     <li>Bots, headless browsers, iframes and localhost are skipped. Days are in IST.</li></ul></section>`;
 
+  function botNoticeBar(sites) {
+    const bots = sites.flatMap((s) => s.botDays || []);
+    const filtering = hideBots();
+    if (!bots.length && filtering) return null;
+    const totalBotsU = bots.reduce((a, b) => a + b.u, 0);
+    const bar = el('section', 'card', `<div class="card-head" style="gap:10px;flex-wrap:wrap">
+      <div>
+        <h2>${filtering ? 'Crawler spikes filtered automatically' : 'Showing raw data (including crawler spikes)'}</h2>
+        <span class="note">${bots.length ? `${num(bots.length)} day${bots.length > 1 ? 's' : ''} (${num(totalBotsU)} visitors, ≤5s/visitor, ≤1 click) ${filtering ? 'hidden from totals' : 'included in totals'}.` : 'No crawler spike days in this range.'}</span>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button type="button" class="btn" id="toggleBotsBtn">${filtering ? 'Show raw' : 'Hide bot spikes'}</button>
+        ${bots.length ? `<button type="button" class="btn" id="purgeBotsBtn">Purge ${bots.length} bot day${bots.length > 1 ? 's' : ''} from DB</button>` : ''}
+      </div>
+    </div>`);
+    const tog = $('#toggleBotsBtn', bar);
+    if (tog) {
+      tog.onclick = () => {
+        store.set('cl_own_hide_bots', filtering ? '0' : '1');
+        cache.clear();
+        window.dispatchEvent(new HashChangeEvent('hashchange'));
+      };
+    }
+    const purge = $('#purgeBotsBtn', bar);
+    if (purge) {
+      purge.onclick = async () => {
+        if (!confirm(`Delete ${bots.length} bot-spike day document(s) from Firestore?`)) return;
+        purge.disabled = true;
+        purge.textContent = 'Purging…';
+        try {
+          await Promise.all(bots.map((b) => db.collection('d').doc(`${b.day}_${b.site}`).delete()));
+          cache.clear();
+          window.dispatchEvent(new HashChangeEvent('hashchange'));
+        } catch (err) {
+          alert('Failed to delete: ' + (err && err.message || err));
+          purge.disabled = false;
+          purge.textContent = `Purge ${bots.length} bot day${bots.length > 1 ? 's' : ''} from DB`;
+        }
+      };
+    }
+    return bar;
+  }
+
   // ---------- views ----------
   async function viewOverview(R, alive) {
     const all = await load(R);
@@ -234,6 +285,8 @@
     const live = liveNow();
     paint(pageHead(EYEBROW, 'All sites', rangeSub(R, ` · ${sites.length} sites`), liveChip(live.length)));
     if (window.REP) REP.banner(app, alive);
+    const notice = botNoticeBar(sites);
+    if (notice) app.append(notice);
     if (!sites.some((s) => s.cur.v || s.cur.sec)) app.insertAdjacentHTML('beforeend', emptyState(R));
     app.append(metricChart(R, c, p, series(R, sites)));
 
@@ -272,6 +325,8 @@
     const liveHere = liveNow().filter((x) => x.site === site);
     const title = `${favicon(host)}<a href="https://${esc(host)}" target="_blank" rel="noopener" title="Open ${esc(host)}">${esc(host)}${icon('ext')}</a>`;
     paint(`<a class="crumb" href="${CL.link({ src: 'own' })}">← All sites</a>` + pageHead(EYEBROW, title, rangeSub(R), liveChip(liveHere.length, site)));
+    const notice = botNoticeBar([s]);
+    if (notice) app.append(notice);
     if (!(s.cur.v || s.cur.sec)) app.insertAdjacentHTML('beforeend', emptyState(R));
     app.append(metricChart(R, s.cur, s.prev, series(R, [s])));
     const card = el('section', 'card', `<div class="card-head"><h2>Pages</h2><span class="note">Visitors per page are unique per day, added up over the range</span></div><div class="tbl"></div>`);
@@ -282,6 +337,30 @@
     g.insertAdjacentHTML('beforeend', barList('Most clicked', clickItems(s.clk, 12), num, { noPct: true }));
     app.append(g);
     app.insertAdjacentHTML('beforeend', `<div class="grid2">${barList('Sources · visits', top(s.r), num, { total: s.cur.s })}${barList('Devices · visitors', top(s.dev))}${barList('Browsers · visitors', top(s.br))}${barList('Regions (time zone) · visitors', top(s.tz, 10, (k) => ({ name: tzName(k) })))}</div>`);
+    const daysList = Object.entries(s.daily).sort((a, b) => b[0].localeCompare(a[0]));
+    if (daysList.length) {
+      const dailyCard = el('section', 'card', `<div class="card-head"><h2>Daily breakdown</h2><span class="note">Delete any bot-polluted day document</span></div>
+        <div class="tbl"><table><thead><tr><th>Day</th><th class="num">Visitors</th><th class="num">Views</th><th class="num">Avg / visitor</th><th class="num">Clicks</th><th></th></tr></thead>
+        <tbody>${daysList.map(([d, t]) => `<tr><td>${esc(fmtDate(d))}</td><td class="num">${num(t.u)}</td><td class="num">${num(t.v)}</td><td class="num">${dur(div(t.sec, t.u))}</td><td class="num">${num(t.c)}</td><td class="num"><button type="button" class="btn del-day" data-day="${esc(d)}">Delete</button></td></tr>`).join('')}</tbody></table></div>`);
+      dailyCard.querySelectorAll('.del-day').forEach((btn) => {
+        btn.onclick = async () => {
+          const dayKey = btn.dataset.day;
+          if (!dayKey || !confirm(`Delete analytics data for ${host} on ${dayKey}?`)) return;
+          btn.disabled = true;
+          btn.textContent = '…';
+          try {
+            await db.collection('d').doc(`${dayKey}_${site}`).delete();
+            cache.clear();
+            window.dispatchEvent(new HashChangeEvent('hashchange'));
+          } catch (err) {
+            alert('Failed to delete: ' + (err && err.message || err));
+            btn.disabled = false;
+            btn.textContent = 'Delete';
+          }
+        };
+      });
+      app.append(dailyCard);
+    }
   }
 
   async function viewPages(R, alive, host) {
