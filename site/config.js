@@ -60,7 +60,7 @@ window.ADMIN_CONFIG = {
     'gowtham.codelove.in': { ga: ['skip', 'personal portfolio; CodeLove Analytics covers it'] },
     'webly.codelove.in': { ga: ['skip', 'CodeLove Analytics & Webly Analytics cover this site'] },
     'satisfying-video-maker.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-E7XZ96YCVC'] },
-    'voltarc.codelove.in': { ga: ['skip', 'CodeLove Analytics covers this site'] },
+    'voltarc.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-65L0LB1CJT'] },
     'iloveconvert.codelove.in': { ga: ['skip', 'CodeLove Analytics covers this site'] },
   },
 

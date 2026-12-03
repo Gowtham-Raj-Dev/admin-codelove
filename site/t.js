@@ -12,7 +12,22 @@
   var FLUSH_MS = 60000, IDLE_MS = 5 * 60 * 1000, SESSION_MS = 30 * 60 * 1000;
   if (window.__clTracker) return;
   window.__clTracker = 1;
-  try { if (navigator.webdriver || /bot|crawl|spider|headless|lighthouse|preview/i.test(navigator.userAgent)) return; } catch (e) { return; }
+  try {
+    var ua = navigator.userAgent || '';
+    if (
+      navigator.webdriver ||
+      !ua ||
+      /bot|crawl|spider|slurp|mediapartners|adsbot|inspectiontool|lighthouse|pagespeed|gtmetrix|pingdom|uptime|headless|phantom|selenium|playwright|puppeteer|preview|facebookexternalhit|twitterbot|whatsapp|telegram|discord|bytespider|petalbot|semrush|ahrefs|mj12bot|dotbot|yandex|baidu|applebot|bingpreview|duckduck|python|curl|wget|axios|node-fetch/i.test(ua) ||
+      window.__playwright ||
+      window.__pw_manual ||
+      window.__nightmare ||
+      window._phantom ||
+      window.callPhantom ||
+      document.__selenium_unwrapped ||
+      (Array.isArray(navigator.languages) && navigator.languages.length === 0) ||
+      (window.innerWidth === 0 && window.innerHeight === 0)
+    ) return;
+  } catch (e) { return; }
   try { if (window.top !== window.self) return; } catch (e) { return; }
 
   var host = location.hostname.replace(/^www\./, '').toLowerCase();
