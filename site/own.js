@@ -56,7 +56,7 @@
   async function load(R, onlySite) {
     const raw = await getDays(R.prevStart, R.end);
     const sites = {};
-    const get = (site) => (sites[site] ||= { site, host: hostOf(site), cur: T0(), prev: T0(), daily: {}, pages: {}, h: {}, r: {}, dev: {}, tz: {}, clk: {}, br: {}, botDays: [] });
+    const get = (site) => (sites[site] ||= { site, host: hostOf(site), cur: T0(), prev: T0(), daily: {}, pages: {}, h: {}, r: {}, dev: {}, tz: {}, clk: {}, br: {}, q: {}, sq: {}, en: {}, fq: {}, botDays: [] });
     const filtering = hideBots();
     // Every listed site gets a card, even with no data yet.
     if (onlySite) get(onlySite); else (ADMIN.sites || []).forEach((h) => get(siteOf(h)));
@@ -79,7 +79,7 @@
           p.v += src.v || 0; p.u += src.u || 0; p.sec += src.sec || 0; p.c += src.c || 0;
           if (src.ti) p.ti = src.ti;
         }
-        for (const g of ['h', 'r', 'dev', 'tz', 'clk', 'br']) addMap(S[g], d[g]);
+        for (const g of ['h', 'r', 'dev', 'tz', 'clk', 'br', 'q', 'sq', 'en', 'fq']) addMap(S[g], d[g]);
       }
     }
     return Object.values(sites);
@@ -481,7 +481,7 @@
     db: () => (init(), db),
     authReady: () => (authReady ? Promise.resolve(user) : new Promise((r) => onAuthChange.push(r))),
     lib: {
-      load, pageRows, siteOf, hostOf, SINCE, LIVE_WINDOW,
+      load, pageRows, siteOf, hostOf, SINCE, LIVE_WINDOW, sumT, sumG, dec, botNoticeBar,
       // live visitors for the Dashboard: [{site, host, path, vid}], page titles, and a change listener (returns unsubscribe)
       liveNow,
       liveTitle: (site, path) => { const k = encodeURIComponent(path).replace(/\./g, '%2E').replace(/[*'()!~]/g, (c) => '%' + c.charCodeAt(0).toString(16).toUpperCase()); return (liveTitles[site] || {})[k] || ''; },

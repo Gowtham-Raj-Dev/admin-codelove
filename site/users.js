@@ -1,0 +1,401 @@
+/* Users section: who uses the sites, how regularly, and what they search.
+ *   #/users           Signed-in people: collection u/, one doc per person (e_<email> or u_<uid>), written by t.js
+ *                     on every site that has a login (it reads the site's own Firebase sign-in on the same origin).
+ *                     u/{id} = { em, nm, ph, pv, f, l, s: { <host_with_underscores>: { f, l, ll, ca, v, s, sec, lp, d: {day: views}, r: {source: visits} } } }
+ *   #/users/regular   Regular visitors, signed in or not: fq (on how many days a browser has come) + new/returning (day docs).
+ *   #/users/searches  What people search: Google keywords (Search Console), on-site searches (q), entry pages per
+ *                     source (en) and search words passed by other engines / utm_term (sq).
+ * Everything is read from Firestore / Search Console; nothing here is made up. */
+(() => {
+  'use strict';
+  const { $, store, num, dur, esc, div, iso, addDays, istToday, fmtDate, rangeText, eachDay, columns, table, barList, favicon, icon, pageHead, loading, paint, el } = CL;
+  const ADMIN = window.ADMIN_CONFIG || {};
+  const OWNER = (ADMIN.ownerEmail || '').toLowerCase();
+  const NAMES = ADMIN.siteNames || {};
+  const app = $('#app');
+  const EYEBROW = 'Users';
+  const hostOf = (s) => s.replace(/_/g, '.');
+  const siteName = (h) => NAMES[h] || h.split('.')[0];
+  const dec = (k) => { try { return decodeURIComponent(k); } catch { return k; } };
+  const istDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const dayOf = (ms) => (ms ? istDay.format(new Date(ms)) : '');
+  const when = (ms) => (ms ? new Date(ms).toLocaleString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' }) : '–');
+  function ago(ms) {
+    if (!ms) return '–';
+    const m = Math.floor((Date.now() - ms) / 60e3);
+    if (m < 2) return 'just now';
+    if (m < 60) return `${m} min ago`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h} h ago`;
+    const d = Math.floor(h / 24);
+    return d === 1 ? 'yesterday' : d < 60 ? `${d} days ago` : fmtDate(dayOf(ms));
+  }
+  const siteHref = (host) => `https://${host}`;
+  const siteChip = (host) => `<span class="u-site" title="${esc(host)}">${favicon(host)}<span>${esc(siteName(host))}</span></span>`;
+
+  // ---------- signed-in people ----------
+  let ucache = null;
+  function getUsers() {
+    if (!ucache) {
+      ucache = OWN.db().collection('u').get().then((snap) => {
+        const out = [];
+        snap.forEach((d) => out.push({ id: d.id, ...d.data() }));
+        return out;
+      }).catch((e) => { ucache = null; throw e; });
+    }
+    return ucache;
+  }
+
+  // Status from the days a person was active in the last 30 days (IST), across the sites in view.
+  const STATUS = {
+    regular: ['Regular', 'p1', 'Active on 4 or more of the last 30 days'],
+    returning: ['Returning', 'p23', 'Active on 2–3 of the last 30 days'],
+    once: ['One-time', 'deep', 'Came on one day only, so far'],
+    occasional: ['Occasional', 'deep', 'Came on several days before, but only once in the last 30 days'],
+    inactive: ['Stopped coming', 'none', 'No visit in the last 30 days'],
+  };
+  const statusPill = (k) => `<span class="gp ${STATUS[k][1]}" title="${esc(STATUS[k][2])}">${STATUS[k][0]}</span>`;
+
+  function shape(u, R, host) {
+    const today = iso(istToday()), from30 = iso(addDays(istToday(), -29));
+    const sites = Object.entries(u.s || {})
+      .map(([k, s]) => ({ ...s, site: k, host: hostOf(k), dayMap: s.d || {}, days: Object.keys(s.d || {}).sort() }))
+      .filter((s) => !host || s.host === host);
+    if (!sites.length) return null;
+    const dayViews = {};
+    sites.forEach((s) => { for (const d in s.dayMap) dayViews[d] = (dayViews[d] || 0) + (s.dayMap[d] || 0); });
+    const days = Object.keys(dayViews).sort();
+    const inRange = days.filter((d) => d >= R.start && d <= R.end);
+    const d30 = days.filter((d) => d >= from30 && d <= today).length;
+    const first = Math.min(...sites.map((s) => s.f || Infinity));
+    const last = Math.max(...sites.map((s) => s.l || 0));
+    const status = !last || Date.now() - last > 30 * 864e5 ? 'inactive'
+      : d30 >= 4 ? 'regular' : d30 >= 2 ? 'returning' : days.length <= 1 ? 'once' : 'occasional';
+    const em = String(u.em || '').toLowerCase();
+    return {
+      id: u.id, em, nm: u.nm || '', ph: u.ph || '', pv: u.pv || '', me: !!OWNER && em === OWNER,
+      sites: sites.sort((a, b) => (b.l || 0) - (a.l || 0)),
+      siteCount: sites.length, siteNames: sites.map((s) => s.host).join(' '),
+      first: isFinite(first) ? first : 0, last, firstDay: dayOf(isFinite(first) ? first : 0),
+      days, dayViews, daysAll: days.length, daysRange: inRange.length, d30,
+      viewsRange: inRange.reduce((a, d) => a + dayViews[d], 0),
+      views: sites.reduce((a, s) => a + (s.v || 0), 0),
+      visits: sites.reduce((a, s) => a + (s.s || 0), 0),
+      sec: sites.reduce((a, s) => a + (s.sec || 0), 0),
+      status, statusSort: ['regular', 'returning', 'occasional', 'once', 'inactive'].indexOf(status),
+      name: (u.nm || em || u.id) + ' ' + em,
+    };
+  }
+  function avatar(p) {
+    if (p.ph) return `<img src="${esc(p.ph)}" alt="" referrerpolicy="no-referrer" loading="lazy">`;
+    return esc((p.nm || p.em || '?').trim().charAt(0).toUpperCase());
+  }
+  const PROVIDERS = { 'google.com': 'Google', password: 'Email', 'github.com': 'GitHub', 'facebook.com': 'Facebook', phone: 'Phone', 'apple.com': 'Apple' };
+  function personCell(p) {
+    return `<span class="u-person"><span class="acct-av-sm">${avatar(p)}</span><span class="u-txt"><b>${esc(p.nm || p.em || 'No name')}${p.me ? ' <span class="u-me">You</span>' : ''}</b>`
+      + `<span class="note">${esc(p.em || p.id)}${p.pv ? ` · ${esc(PROVIDERS[p.pv] || p.pv)}` : ''}</span></span></span>`;
+  }
+  // Last 30 days as small squares: filled = active that day (darker = more page views).
+  function strip(p) {
+    const out = [];
+    for (let i = 29; i >= 0; i--) {
+      const d = iso(addDays(istToday(), -i)), v = p.dayViews[d] || 0;
+      out.push(`<i class="${v ? (v >= 10 ? 'on3' : v >= 4 ? 'on2' : 'on1') : ''}" title="${esc(fmtDate(d))}: ${v ? num(v) + ' page views' : 'no visit'}"></i>`);
+    }
+    return `<span class="u-strip" aria-label="Active on ${p.d30} of the last 30 days">${out.join('')}</span>`;
+  }
+  function personDetail(p) {
+    const rows = p.sites.map((s) => {
+      const src = Object.entries(s.r || {}).sort((a, b) => b[1] - a[1]).slice(0, 3).map(([k, v]) => `${esc(dec(k))} (${num(v)})`).join(', ');
+      return `<tr><td>${siteChip(s.host)}</td><td>${esc(when(s.f))}</td><td>${esc(ago(s.l))}</td><td>${s.ll ? esc(when(s.ll)) : '<span class="muted">–</span>'}</td>`
+        + `<td class="num">${num(s.days.length)}</td><td class="num">${num(s.s || 0)}</td><td class="num">${num(s.v || 0)}</td><td class="num">${dur(s.sec || 0)}</td>`
+        + `<td class="path">${s.lp ? `<a href="${esc(siteHref(s.host) + s.lp)}" target="_blank" rel="noopener">${esc(s.lp)}</a>` : '–'}</td><td>${src || '<span class="muted">–</span>'}</td></tr>`;
+    }).join('');
+    return `<div class="u-detail"><div class="u-detail-head"><span>Last 30 days</span>${strip(p)}<span class="note">${num(p.d30)} active ${p.d30 === 1 ? 'day' : 'days'} · ${num(p.daysAll)} in total since ${esc(p.firstDay ? fmtDate(p.firstDay) : '–')}</span></div>
+      <table class="mini"><thead><tr><th>Site</th><th>First seen</th><th>Last seen</th><th>Last login</th><th class="num">Days</th><th class="num">Visits</th><th class="num">Views</th><th class="num">Time</th><th>Last page</th><th>Came from</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+
+  const FILTERS = [
+    ['all', 'Everyone', () => true],
+    ['range', 'Active in range', (p) => p.daysRange > 0],
+    ['new', 'New in range', (p, R) => p.firstDay >= R.start && p.firstDay <= R.end],
+    ['regular', 'Regular', (p) => p.status === 'regular'],
+    ['returning', 'Returning', (p) => p.status === 'returning'],
+    ['once', 'One-time', (p) => p.status === 'once' || p.status === 'occasional'],
+    ['inactive', 'Stopped coming', (p) => p.status === 'inactive'],
+  ];
+
+  async function viewPeople(R, alive, host) {
+    const raw = await getUsers();
+    if (!alive()) return;
+    const hideMe = store.get('cl_users_hide_me') !== '0';
+    const everyone = raw.map((u) => shape(u, R, host)).filter(Boolean);
+    const people = everyone.filter((p) => !(hideMe && p.me));
+    const meCount = everyone.length - people.length;
+    const inR = (p) => p.daysRange > 0, isNew = (p) => p.firstDay >= R.start && p.firstDay <= R.end;
+    const title = host ? `Signed-in people · ${esc(host)}` : 'Signed-in people';
+    paint(pageHead(EYEBROW, title, `${rangeText(R)} · ${num(people.length)} ${people.length === 1 ? 'person has' : 'people have'} signed in${host ? '' : ' on your sites'}`));
+
+    if (!everyone.length) {
+      app.insertAdjacentHTML('beforeend', `<section class="card setup-card"><div class="card-head"><h2>No signed-in visits recorded yet</h2></div>
+        <p class="note">The tracker (t.js) now notices when someone is signed in on a site with a Firebase login (Link in Bio, UTubeFlow, Minisites, Webly) and saves who they are, which sites they use and on which days.</p>
+        <ul class="note"><li>People show up here on their <b>next visit</b> after the new t.js is live. Earlier sign-ins can't be seen from here.</li>
+        <li>The database rules must include the <code>u/</code> collection (<code>firebase deploy --only firestore:rules</code> in admin-codelove).</li>
+        <li>A site with another kind of login can call <code>window.clUser({ uid, email, name, photo })</code> after sign-in.</li></ul></section>`);
+      return;
+    }
+
+    const regular = people.filter((p) => p.status === 'regular').length;
+    app.insertAdjacentHTML('beforeend', `<div class="stat-grid">
+      <div class="stat"><span class="stat-label">Signed-in people</span><span class="stat-value">${num(people.length)}</span><span class="stat-sub">all time${meCount ? ` · you hidden` : ''}</span></div>
+      <div class="stat"><span class="stat-label">Active in range</span><span class="stat-value">${num(people.filter(inR).length)}</span><span class="stat-sub">${esc(rangeText(R))}</span></div>
+      <div class="stat"><span class="stat-label">New in range</span><span class="stat-value">${num(people.filter(isNew).length)}</span><span class="stat-sub">first seen in range</span></div>
+      <div class="stat"><span class="stat-label">Regular</span><span class="stat-value">${num(regular)}</span><span class="stat-sub">4+ days in the last 30</span></div>
+      <div class="stat"><span class="stat-label">Stopped coming</span><span class="stat-value">${num(people.filter((p) => p.status === 'inactive').length)}</span><span class="stat-sub">no visit in 30 days</span></div>
+    </div>`);
+
+    // signed-in people per day in the range
+    const perDay = [];
+    eachDay(R.start, R.end, (d, dt) => {
+      const n = people.filter((p) => p.dayViews[d]).length;
+      perDay.push({ label: dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), tip: fmtDate(d), value: n });
+    });
+    if (perDay.length > 1) {
+      const c = el('section', 'card', '<div class="card-head"><h2>Signed-in people per day</h2><span class="note">IST</span></div><div class="chart cols"></div>');
+      app.append(c);
+      columns($('.chart', c), perDay.length > 92 ? perDay.slice(-92) : perDay, (v) => `${num(v)} ${v === 1 ? 'person' : 'people'}`);
+    }
+
+    // people table with filter chips
+    let f = store.get('cl_users_filter') || 'all';
+    if (!FILTERS.some((x) => x[0] === f)) f = 'all';
+    const card = el('section', 'card', `<div class="card-head"><h2>People</h2><label class="u-toggle"><input type="checkbox" id="uHideMe"${hideMe ? ' checked' : ''}> Hide me (${esc(OWNER || 'owner')})</label></div><div class="chips" role="group" aria-label="Filter people"></div><div class="tbl"></div>
+      <p class="note">Click a person to see each site they use, their last login, last page and where they came from. <b>Regular</b> = active on 4+ of the last 30 days · <b>Returning</b> = 2–3 days · <b>Stopped coming</b> = no visit in 30 days. Days are in IST.</p>`);
+    app.append(card);
+    const cols = [
+      { key: 'name', label: 'Person', html: personCell },
+      { key: 'siteNames', label: 'Sites', html: (p) => `<span class="u-sites">${p.sites.map((s) => siteChip(s.host)).join('')}</span>` },
+      { key: 'statusSort', label: 'Status', num: true, lowFirst: true, html: (p) => statusPill(p.status) },
+      { key: 'd30', label: 'Last 30 days', num: true, html: (p) => `<span class="u-d30">${strip(p)}<b>${num(p.d30)}</b></span>` },
+      { key: 'daysRange', label: 'Days in range', num: true, fmt: num },
+      { key: 'last', label: 'Last seen', num: true, html: (p) => `<span title="${esc(when(p.last))}">${esc(ago(p.last))}</span>` },
+      { key: 'first', label: 'First seen', num: true, lowFirst: true, html: (p) => `<span title="${esc(when(p.first))}">${esc(p.firstDay ? fmtDate(p.firstDay) : '–')}</span>` },
+      { key: 'visits', label: 'Visits', num: true, fmt: num },
+      { key: 'views', label: 'Views', num: true, fmt: num, bar: true },
+      { key: 'sec', label: 'Time', num: true, fmt: dur },
+    ];
+    const drawChips = () => {
+      $('.chips', card).innerHTML = FILTERS.map(([k, label, fn]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === f}">${esc(label)}<span class="chip-n">${num(people.filter((p) => fn(p, R)).length)}</span></button>`).join('');
+      card.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { f = b.dataset.f; store.set('cl_users_filter', f); drawChips(); drawTable(); }));
+    };
+    const drawTable = () => {
+      const fn = FILTERS.find((x) => x[0] === f)[2];
+      table($('.tbl', card), cols, people.filter((p) => fn(p, R)), { sort: 'last', search: 'Search name, email or site', expand: personDetail, rowKey: (p) => p.id });
+    };
+    drawChips(); drawTable();
+    $('#uHideMe', card).addEventListener('change', (e) => { store.set('cl_users_hide_me', e.target.checked ? '1' : '0'); window.dispatchEvent(new HashChangeEvent('hashchange')); });
+
+    // per site
+    if (!host) {
+      const by = {};
+      for (const p of people) for (const s of p.sites) {
+        const b = (by[s.host] ||= { host: s.host, people: 0, active: 0, fresh: 0, regular: 0, views: 0, sec: 0 });
+        const from30 = iso(addDays(istToday(), -29));
+        b.people++;
+        if (s.days.some((d) => d >= R.start && d <= R.end)) b.active++;
+        const fd = dayOf(s.f);
+        if (fd >= R.start && fd <= R.end) b.fresh++;
+        if (s.days.filter((d) => d >= from30).length >= 4) b.regular++;
+        b.views += s.v || 0; b.sec += s.sec || 0;
+      }
+      const sc = el('section', 'card', '<div class="card-head"><h2>Logins by site</h2><span class="note">Regular = 4+ days on that site in the last 30</span></div><div class="tbl"></div>');
+      app.append(sc);
+      table($('.tbl', sc), [
+        { key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}<a href="${CL.link({ src: 'usr', tab: 'overview', site: r.host })}">${esc(r.host)}</a></span>` },
+        { key: 'people', label: 'People', num: true, fmt: num, bar: true },
+        { key: 'active', label: 'Active in range', num: true, fmt: num },
+        { key: 'fresh', label: 'New in range', num: true, fmt: num },
+        { key: 'regular', label: 'Regular', num: true, fmt: num },
+        { key: 'views', label: 'Views', num: true, fmt: num },
+        { key: 'sec', label: 'Time', num: true, fmt: dur },
+      ], Object.values(by), { sort: 'people' });
+    }
+  }
+
+  // ---------- regular visitors (everyone, signed in or not) ----------
+  const FQ = [['1', 'First day'], ['2-3', '2–3 days'], ['4-7', '4–7 days'], ['8-14', '8–14 days'], ['15-30', '15–30 days'], ['31+', '31+ days']];
+  const fqRegular = (m) => (m['4-7'] || 0) + (m['8-14'] || 0) + (m['15-30'] || 0) + (m['31+'] || 0);
+  const fqTotal = (m) => FQ.reduce((a, [k]) => a + (m[k] || 0), 0);
+
+  async function viewRegular(R, alive, host) {
+    const L = OWN.lib;
+    const sites = host ? await L.load(R, L.siteOf(host)) : await L.load(R);
+    if (!alive()) return;
+    const c = L.sumT(sites, 'cur'), fq = L.sumG(sites, 'fq');
+    const ret = Math.max(0, c.u - c.n), fqT = fqTotal(fq);
+    paint(pageHead(EYEBROW, host ? `Regular visitors · ${esc(host)}` : 'Regular visitors', `${rangeText(R)} · everyone who visits, signed in or not`));
+    const notice = L.botNoticeBar(sites);
+    if (notice) app.append(notice);
+    app.insertAdjacentHTML('beforeend', `<div class="stat-grid">
+      <div class="stat"><span class="stat-label">Visitors</span><span class="stat-value">${num(c.u)}</span><span class="stat-sub">unique per site per day, added up</span></div>
+      <div class="stat"><span class="stat-label">New visitors</span><span class="stat-value">${num(c.n)}</span><span class="stat-sub">first time on that site</span></div>
+      <div class="stat"><span class="stat-label">Returning</span><span class="stat-value">${num(ret)}</span><span class="stat-sub">${c.u ? Math.round(div(ret, c.u) * 100) + '% of visitors' : '–'}</span></div>
+      <div class="stat"><span class="stat-label">Regulars</span><span class="stat-value">${num(fqRegular(fq))}</span><span class="stat-sub">${fqT ? `came on 4+ days · ${Math.round(div(fqRegular(fq), fqT) * 100)}%` : 'counting starts with the new tracker'}</span></div>
+    </div>`);
+    const g = el('div', 'grid2');
+    g.insertAdjacentHTML('beforeend', barList('How many days visitors have come', FQ.map(([k, label]) => ({ name: label, value: fq[k] || 0 })), num, { total: fqT }));
+    const perDay = [];
+    eachDay(R.start, R.end, (d, dt) => {
+      let u = 0, n = 0;
+      sites.forEach((s) => { const t = s.daily[d]; if (t) { u += t.u || 0; n += t.n || 0; } });
+      perDay.push({ label: dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), tip: `${fmtDate(d)} · ${num(n)} new`, value: Math.max(0, u - n) });
+    });
+    const ch = el('section', 'card', '<div class="card-head"><h2>Returning visitors per day</h2></div><div class="chart cols"></div>');
+    g.append(ch);
+    app.append(g);
+    columns($('.chart', ch), perDay.length > 92 ? perDay.slice(-92) : perDay, (v) => `${num(v)} returning`);
+    app.insertAdjacentHTML('beforeend', `<p class="note" style="margin:-8px 0 20px">Each visitor is counted once per site per day, in the bucket for how many different days that browser has opened the site so far (counting from when the new tracker went live). No cookies; one random id in localStorage.</p>`);
+    if (!host) {
+      const rows = sites.map((s) => ({
+        host: s.host, u: s.cur.u, n: s.cur.n, ret: Math.max(0, s.cur.u - s.cur.n),
+        pct: s.cur.u ? div(Math.max(0, s.cur.u - s.cur.n), s.cur.u) : null, reg: fqRegular(s.fq), regPct: fqTotal(s.fq) ? div(fqRegular(s.fq), fqTotal(s.fq)) : null,
+      })).filter((r) => r.u);
+      const sc = el('section', 'card', '<div class="card-head"><h2>By site</h2><span class="note">Click a site for its numbers</span></div><div class="tbl"></div>');
+      app.append(sc);
+      const pctF = (v) => (v == null ? '–' : Math.round(v * 100) + '%');
+      table($('.tbl', sc), [
+        { key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}<a href="${CL.link({ src: 'usr', tab: 'regular', site: r.host })}">${esc(r.host)}</a></span>` },
+        { key: 'u', label: 'Visitors', num: true, fmt: num, bar: true },
+        { key: 'n', label: 'New', num: true, fmt: num },
+        { key: 'ret', label: 'Returning', num: true, fmt: num },
+        { key: 'pct', label: 'Returning %', num: true, fmt: pctF },
+        { key: 'reg', label: 'Regulars (4+ days)', num: true, fmt: num },
+        { key: 'regPct', label: 'Regulars %', num: true, fmt: pctF },
+      ], rows, { sort: 'u' });
+    }
+  }
+
+  // ---------- what people search ----------
+  const kwLink = (q) => `<a href="https://www.google.com/search?q=${encodeURIComponent(q)}" target="_blank" rel="noopener" title="Open this search on Google">${esc(q)}</a>`;
+  const splitKey = (k) => { const s = dec(k), i = s.indexOf(' :: '); return i >= 0 ? [s.slice(0, i), s.slice(i + 4)] : ['', s]; };
+
+  async function googleCard(R, alive, host) {
+    const card = el('section', 'card', '<div class="card-head"><h2>Google searches that brought people</h2></div><div class="tbl"></div>');
+    app.append(card);
+    const body = $('.tbl', card);
+    if (!window.GSC || !GSC.signedIn()) {
+      body.innerHTML = `<p class="note" style="margin:0">Google never tells a website the words someone typed, so these come only from <b>Search Console</b>. <a href="${CL.link({ src: 'gsc', tab: 'overview', site: host })}">Connect Google Search</a> once (same Google sign-in as the Google Search section), then come back here.</p>`;
+      return;
+    }
+    body.innerHTML = '<div class="loading"><span class="spinner"></span>Loading Search Console…</div>';
+    try {
+      const L = GSC.lib, TR = L.targetRange(R);
+      const { sites } = await L.resolve(host || undefined);
+      const rows = (await Promise.all(sites.map((s) => L.keywords(s, TR).catch(() => [])))).flat();
+      if (!alive()) return;
+      const head = card.querySelector('.card-head');
+      head.insertAdjacentHTML('beforeend', `<span class="note">${esc(rangeText(TR))} · Search Console is 2–3 days late${TR.start !== R.start ? ', so at least 28 days are shown' : ''}</span>`);
+      const cols = [];
+      if (!host) cols.push({ key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}${esc(r.host)}</span>` });
+      cols.push(
+        { key: 'query', label: 'What they searched on Google', cls: 'kw', html: (r) => kwLink(r.query) },
+        { key: 'clicks', label: 'Came to the site', num: true, fmt: num, bar: true },
+        { key: 'impr', label: 'Saw it in Google', num: true, fmt: num },
+        { key: 'pos', label: 'Avg position', num: true, lowFirst: true, fmt: (v) => (v ? v.toFixed(1) : '–') },
+      );
+      table(body, cols, rows, { sort: 'clicks', search: 'Search keyword or site' });
+      card.insertAdjacentHTML('beforeend', '<p class="note">"Came to the site" = clicks from Google. Rare searches Google keeps private are left out.</p>');
+    } catch (e) {
+      if (!alive()) return;
+      body.innerHTML = `<p class="note" style="margin:0">Couldn't load Search Console: ${esc(e.message)}. Open <a href="${CL.link({ src: 'gsc', tab: 'overview' })}">Google Search</a> to reconnect.</p>`;
+    }
+  }
+
+  async function viewSearches(R, alive, host) {
+    const L = OWN.lib;
+    const sites = host ? await L.load(R, L.siteOf(host)) : await L.load(R);
+    if (!alive()) return;
+    paint(pageHead(EYEBROW, host ? `What people search · ${esc(host)}` : 'What people search', `${rangeText(R)} · Google keywords, searches on your sites, and the page people land on from each source`));
+
+    // on-site searches
+    const q = [];
+    sites.forEach((s) => { for (const k in s.q) q.push({ host: s.host, term: dec(k), n: s.q[k] }); });
+    // entry pages per source
+    const en = [];
+    sites.forEach((s) => { for (const k in s.en) { const [src, page] = splitKey(k); en.push({ host: s.host, src, page, n: s.en[k] }); } });
+    // other search words (utm_term, engines that pass them)
+    const sq = [];
+    sites.forEach((s) => { for (const k in s.sq) { const [src, term] = splitKey(k); sq.push({ host: s.host, src, term, n: s.sq[k] }); } });
+
+    if (!q.length && !en.length) {
+      app.insertAdjacentHTML('beforeend', `<div class="banner">${icon('info')}<div>Searches on your sites and landing pages are counted from when the new tracker (t.js) went live. If this stays empty after that, check that the database rules allow the new fields (<code>firebase deploy --only firestore:rules</code>).</div></div>`);
+    }
+
+    await googleCard(R, alive, host);
+    if (!alive()) return;
+
+    const qc = el('section', 'card', '<div class="card-head"><h2>Searched on your sites</h2><span class="note">Typed in a site\'s own search box, or ?q= in its URL</span></div><div class="tbl"></div>');
+    app.append(qc);
+    const qCols = [];
+    if (!host) qCols.push({ key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}${esc(r.host)}</span>` });
+    qCols.push({ key: 'term', label: 'Search', cls: 'kw' }, { key: 'n', label: 'Times', num: true, fmt: num, bar: true });
+    table($('.tbl', qc), qCols, q, { sort: 'n', search: 'Search words' });
+
+    // landing pages, with a source filter
+    const srcTotals = {};
+    en.forEach((r) => (srcTotals[r.src] = (srcTotals[r.src] || 0) + r.n));
+    const srcs = Object.entries(srcTotals).sort((a, b) => b[1] - a[1]);
+    let pick = store.get('cl_users_src') || 'google';
+    if (pick !== 'all' && !srcTotals[pick]) pick = 'all';
+    const ec = el('section', 'card', '<div class="card-head"><h2>Where people land, by source</h2><span class="note">First page of each visit</span></div><div class="chips" role="group" aria-label="Source"></div><div class="tbl"></div>');
+    app.append(ec);
+    const eCols = [];
+    if (!host) eCols.push({ key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}${esc(r.host)}</span>` });
+    eCols.push(
+      { key: 'src', label: 'Came from' },
+      { key: 'page', label: 'Landing page', cls: 'path', html: (r) => `<a href="https://${esc(r.host)}${esc(r.page)}" target="_blank" rel="noopener">${esc(r.page)}</a>` },
+      { key: 'n', label: 'Visits', num: true, fmt: num, bar: true },
+    );
+    const drawEn = () => {
+      $('.chips', ec).innerHTML = [['all', 'All sources', en.reduce((a, r) => a + r.n, 0)], ...srcs.slice(0, 10)].map(([k, a, b]) => {
+        const label = typeof a === 'string' ? a : k, n = typeof a === 'string' ? b : a;
+        return `<button type="button" class="chip" data-s="${esc(k)}" aria-pressed="${k === pick}">${esc(label)}<span class="chip-n">${num(n)}</span></button>`;
+      }).join('');
+      ec.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { pick = b.dataset.s; store.set('cl_users_src', pick); drawEn(); }));
+      table($('.tbl', ec), eCols, pick === 'all' ? en : en.filter((r) => r.src === pick), { sort: 'n', search: 'Search page or source' });
+    };
+    drawEn();
+
+    if (sq.length) {
+      const sc = el('section', 'card', '<div class="card-head"><h2>Search words passed by other sources</h2><span class="note">utm_term, Bing/Yahoo/other engines when they pass it</span></div><div class="tbl"></div>');
+      app.append(sc);
+      const sCols = [];
+      if (!host) sCols.push({ key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}${esc(r.host)}</span>` });
+      sCols.push({ key: 'src', label: 'Source' }, { key: 'term', label: 'Words', cls: 'kw' }, { key: 'n', label: 'Visits', num: true, fmt: num, bar: true });
+      table($('.tbl', sc), sCols, sq, { sort: 'n' });
+    }
+  }
+
+  // ---------- route ----------
+  async function route({ R, alive, site, tab }) {
+    OWN.init();
+    if (!OWN.db()) { paint(`<div class="error">${icon('alert')}<div>Firebase config missing in config.js.</div></div>`, false); return; }
+    const user = await OWN.authReady();
+    if (!alive()) return;
+    if (!user) return OWN.viewSignIn();
+    if (OWNER && String(user.email || '').toLowerCase() !== OWNER) return OWN.viewSignIn(`${user.email} is not allowed. Sign out (top right) and use ${ADMIN.ownerEmail}.`);
+    loading('Loading users…');
+    try {
+      if (tab === 'regular') await viewRegular(R, alive, site);
+      else if (tab === 'searches') await viewSearches(R, alive, site);
+      else await viewPeople(R, alive, site);
+    } catch (e) {
+      if (!alive()) return;
+      const denied = /permission|denied/i.test(e.message);
+      paint(`<div class="error">${icon('alert')}<div><b>Couldn't load users.</b><br>${esc(e.message)}${denied ? '<div class="note">Either this account is not the owner, or the database rules for <code>u/</code> are not deployed yet: run <code>firebase deploy --only firestore:rules</code> in admin-codelove.</div>' : ''}</div></div><button class="btn" id="retry">Try again</button>`, false);
+      $('#retry').onclick = () => window.dispatchEvent(new HashChangeEvent('hashchange'));
+    }
+  }
+
+  window.USERS = { route, clear: () => { ucache = null; }, stop: () => {} };
+})();

@@ -1276,3 +1276,25 @@ span.chk-fix { font-size: 12.5px; color: var(--ink-2); }
 .comm-lightbox { position: fixed; inset: 0; z-index: 999; background: rgba(0,0,0,.84); display: grid; place-items: center; padding: 20px; }
 .comm-lightbox img { max-width: 94vw; max-height: 88vh; border-radius: 12px; object-fit: contain; }
 .comm-lb-close { position: fixed; top: 16px; right: 20px; width: 38px; height: 38px; border-radius: 50%; border: 1px solid rgba(255,255,255,.3); background: rgba(0,0,0,.6); color: #fff; font-size: 22px; cursor: pointer; }
+/* Users section */
+.u-person { display: inline-flex; align-items: center; gap: 10px; min-width: 0; }
+.u-person .acct-av-sm img { width: 100%; height: 100%; object-fit: cover; }
+.u-txt { display: flex; flex-direction: column; min-width: 0; line-height: 1.3; }
+.u-txt b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.u-txt .note { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.u-me { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 999px; background: var(--accent-soft); color: var(--ink-2); font-size: 11px; font-weight: 700; vertical-align: 1px; }
+.u-sites { display: flex; flex-wrap: wrap; gap: 4px; max-width: 260px; }
+.u-site { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 8px 0 5px; border-radius: 999px; background: var(--surface-2); font-size: 12px; font-weight: 500; color: var(--ink-2); white-space: nowrap; }
+.u-site img, .u-site .fav { width: 14px; height: 14px; }
+.u-d30 { display: inline-flex; align-items: center; gap: 8px; }
+.u-strip { display: inline-grid; grid-template-columns: repeat(30, 5px); gap: 2px; vertical-align: middle; }
+.u-strip i { width: 5px; height: 14px; border-radius: 2px; background: var(--surface-2); }
+.u-strip i.on1 { background: color-mix(in srgb, var(--good) 45%, transparent); }
+.u-strip i.on2 { background: color-mix(in srgb, var(--good) 75%, transparent); }
+.u-strip i.on3 { background: var(--good); }
+.u-detail { display: flex; flex-direction: column; gap: 10px; padding: 4px 0; }
+.u-detail-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.u-detail .u-strip { grid-template-columns: repeat(30, 8px); }
+.u-detail .u-strip i { width: 8px; height: 18px; }
+.u-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+.u-detail { overflow-x: auto; }
