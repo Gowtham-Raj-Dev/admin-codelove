@@ -131,10 +131,10 @@
 
 /* panel: the current section */
 .panel { display: flex; flex-direction: column; min-height: 0; overflow-y: auto; padding: 6px 14px 18px 16px; }
-.panel-head { display: flex; align-items: center; gap: 12px; padding: 14px 12px; margin-bottom: 16px; border-radius: 14px; background: linear-gradient(135deg, color-mix(in srgb, var(--c) 14%, transparent), color-mix(in srgb, var(--c) 4%, transparent)); border: 1px solid color-mix(in srgb, var(--c) 18%, var(--border)); }
-.panel-ic { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 11px; flex: none; background: var(--c); color: #fff; box-shadow: 0 6px 14px -6px var(--c); }
+.panel-head { display: flex; align-items: center; gap: 11px; padding: 10px 10px 16px; margin-bottom: 14px; border-bottom: 1px solid var(--border); }
+.panel-ic { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 9px; flex: none; background: color-mix(in srgb, var(--c) 14%, transparent); color: var(--c); }
 .panel-ic .ic { width: 18px; height: 18px; }
-.panel-ic.has-logo { background: #fff; box-shadow: 0 0 0 1px var(--border); }
+.panel-ic.has-logo { background: transparent; }
 .panel-ic .logo-img { width: 21px; height: 21px; }
 .panel-t { display: flex; flex-direction: column; min-width: 0; }
 .panel-t b { font-size: 14px; font-weight: 700; letter-spacing: -.01em; color: var(--ink); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
