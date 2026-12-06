@@ -450,6 +450,65 @@
     return n;
   }
 
+  // ---------- sending mail (gowtham@codelove.in via Zoho, through the codeloveSendMail function) ----------
+  // ml/{key} = { e, at, s, n }: when each person was last mailed (owner-only), so nobody gets the same mail twice by mistake.
+  const MAIL_API = ADMIN.mailApi || '';
+  const MAIL_FROM = ADMIN.mailFrom || '';
+  const mlKey = (em) => 'e_' + em.toLowerCase().replace(/[^a-z0-9]/g, '_').slice(0, 140);
+  let mcache = null;
+  function getMailLog() {
+    if (!mcache) {
+      mcache = OWN.db().collection('ml').get().then((snap) => {
+        const out = {};
+        snap.forEach((d) => { const x = d.data(); if (x.e) out[x.e] = x; });
+        return out;
+      }).catch(() => ({}));
+    }
+    return mcache;
+  }
+  const DEFAULT_MAIL = {
+    subject: 'A quick hello from CodeLove',
+    body: 'Hi {name},\n\nThanks for using {site}! I wanted to share what\'s new on CodeLove.\n\n…\n\nThanks,\nGowtham\nhttps://codelove.in',
+  };
+  const firstName = (p) => (p.nm || '').trim().split(/\s+/)[0] || 'there';
+  function mailHtml(text, p) {
+    const site = p.srcList.map(srcName)[0] || 'CodeLove';
+    const filled = text.replace(/\{name\}/g, firstName(p)).replace(/\{site\}/g, site);
+    const body = esc(filled)
+      .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')
+      .split(/\n{2,}/).map((para) => `<p style="margin:0 0 14px">${para.replace(/\n/g, '<br>')}</p>`).join('');
+    return `<div style="font:15px/1.6 Arial,Helvetica,sans-serif;color:#1f2328;max-width:600px">${body}`
+      + `<p style="margin:24px 0 0;font-size:12px;color:#8b929b">You're getting this because you signed in on ${esc(site)}. Don't want these mails? Just reply "stop" and I won't mail you again.</p></div>`;
+  }
+  async function sendMails(list, subject, body, onProgress) {
+    const user = firebase.auth().currentUser;
+    if (!user) throw new Error('Sign in again.');
+    const idToken = await user.getIdToken();
+    const out = [];
+    for (let i = 0; i < list.length; i += 20) {
+      const chunk = list.slice(i, i + 20);
+      const res = await fetch(MAIL_API, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: chunk.map((p) => ({ email: p.em, subject: subject.replace(/\{name\}/g, firstName(p)), html: mailHtml(body, p) })) }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
+      const db = OWN.db(), at = Date.now();
+      for (const r of j.results || []) {
+        out.push(r);
+        if (r.ok) {
+          const prev = (await getMailLog())[r.email];
+          const doc = { e: r.email, at, s: subject.slice(0, 200), n: (prev?.n || 0) + 1 };
+          (await getMailLog())[r.email] = doc;
+          db.collection('ml').doc(mlKey(r.email)).set(doc).catch(() => {});
+        }
+      }
+      onProgress(out);
+    }
+    return out;
+  }
+
   const EMAIL_FILTERS = [
     ['all', 'Everyone', () => true],
     ['active30', 'Signed in, last 30 days', (p) => p.last && Date.now() - p.last <= 30 * 864e5],
@@ -458,7 +517,7 @@
   ];
 
   async function viewEmails(alive) {
-    const [docs, tracked] = await Promise.all([getAuthDocs(), getUsers().catch(() => [])]);
+    const [docs, tracked, mlog] = await Promise.all([getAuthDocs(), getUsers().catch(() => []), getMailLog()]);
     if (!alive()) return;
     const hideMe = store.get('cl_users_hide_me') !== '0';
     const all = mergeEmails(docs, tracked);
@@ -488,6 +547,33 @@
     people.forEach((p) => p.srcList.forEach((s) => (srcCount[s] = (srcCount[s] || 0) + 1)));
     const srcs = Object.entries(srcCount).sort((a, b) => b[1] - a[1]);
 
+    // compose box: one mail, sent to each person separately with their own name
+    const draft = { subject: store.get('cl_mail_subject') || DEFAULT_MAIL.subject, body: store.get('cl_mail_body') || DEFAULT_MAIL.body };
+    const comp = el('section', 'card', `<div class="card-head"><h2>Write a mail</h2><span class="note">From ${esc(MAIL_FROM || 'your Zoho address')} · each person gets their own copy</span></div>
+      <label class="em-field"><span>Subject</span><input type="text" id="emSubj" maxlength="200" value="${esc(draft.subject)}"></label>
+      <label class="em-field"><span>Message</span><textarea id="emBody" rows="9">${esc(draft.body)}</textarea></label>
+      <p class="note" style="margin:4px 0 0"><code>{name}</code> becomes the person's first name and <code>{site}</code> the site they signed in on. Links work. A short "reply stop to not get these mails" line is added at the bottom.${MAIL_API ? '' : ' <b>Sending is not set up yet</b> (mailApi in config.js).'}</p>`);
+    app.append(comp);
+    const subjEl = $('#emSubj', comp), bodyEl = $('#emBody', comp);
+    subjEl.addEventListener('input', () => store.set('cl_mail_subject', subjEl.value));
+    bodyEl.addEventListener('input', () => store.set('cl_mail_body', bodyEl.value));
+    const sentCell = (p) => {
+      const m = mlog[p.em];
+      return m ? `<span class="em-sent" title="${esc(`${m.n} mail${m.n === 1 ? '' : 's'} · last: ${m.s}`)}">Sent ${esc(ago(m.at))}</span>` : '<span class="muted">–</span>';
+    };
+    const sendOne = async (p, btn) => {
+      const subject = subjEl.value.trim(), body = bodyEl.value.trim();
+      if (!subject || !body) { alert('Write a subject and a message first.'); return; }
+      if (mlog[p.em] && !confirm(`${p.em} was already mailed ${ago(mlog[p.em].at)} ("${mlog[p.em].s}"). Send again?`)) return;
+      btn.disabled = true; btn.textContent = 'Sending…';
+      try {
+        const [r] = await sendMails([p], subject, body, () => {});
+        if (r?.ok) { btn.textContent = 'Sent ✓'; btn.classList.add('ok'); } else { btn.textContent = 'Failed'; btn.title = r?.error || ''; alert(`Couldn't send to ${p.em}: ${r?.error || 'unknown error'}`); }
+      } catch (e) { btn.textContent = 'Send'; alert(`Couldn't send: ${e.message}`); }
+      btn.disabled = false;
+      setTimeout(draw, 1200);
+    };
+
     let f = store.get('cl_emails_filter') || 'all', src = store.get('cl_emails_src') || 'all', q = '';
     if (!EMAIL_FILTERS.some((x) => x[0] === f)) f = 'all';
     if (src !== 'all' && !srcCount[src]) src = 'all';
@@ -495,7 +581,7 @@
       <div class="chips em-f" role="group" aria-label="Filter"></div>
       <div class="chips em-s" role="group" aria-label="Site"></div>
       <div class="table-tools"><label class="search">${icon('search')}<input type="search" placeholder="Search name, email or site" aria-label="Search"></label><span class="muted count"></span></div>
-      <div class="em-actions"><button type="button" class="btn primary" id="emCopy">Copy emails</button><button type="button" class="btn" id="emCsv">Download CSV</button><span class="em-gmail"></span></div>
+      <div class="em-actions">${MAIL_API ? '<button type="button" class="btn primary" id="emSendAll">Send to all</button>' : ''}<button type="button" class="btn" id="emCopy">Copy emails</button><button type="button" class="btn" id="emCsv">Download CSV</button><span class="em-gmail"></span></div>
       <div class="tbl"></div>
       <p class="note">The buttons use the people shown (after filters and search). "Write in Gmail" puts them in <b>BCC</b>, so nobody sees the others' addresses; 40 per mail. Send only useful updates and tell people how to stop getting them.</p>`);
     app.append(card);
@@ -505,7 +591,10 @@
       { key: 'provText', label: 'Login', html: (p) => `${esc(p.provText || '–')}${p.v ? '' : ' <span class="muted" title="Email not verified">·&nbsp;not verified</span>'}${p.off ? ' <span class="muted">· disabled</span>' : ''}` },
       { key: 'first', label: 'Joined', num: true, lowFirst: true, html: (p) => `<span title="${esc(when(p.first))}">${esc(p.first ? fmtDate(dayOf(p.first)) : '–')}</span>` },
       { key: 'last', label: 'Last sign-in', num: true, html: (p) => `<span title="${esc(when(p.last))}">${esc(ago(p.last))}</span>` },
+      { key: 'mailed', label: 'Mailed', num: true, html: sentCell },
     ];
+    if (MAIL_API) cols.push({ key: 'em', label: '', html: (p) => `<button type="button" class="btn sm em-send" data-em="${esc(p.em)}">Send</button>` });
+    people.forEach((p) => (p.mailed = mlog[p.em]?.at || 0));
     const shown = () => {
       const fn = EMAIL_FILTERS.find((x) => x[0] === f)[2];
       return people.filter((p) => fn(p) && (src === 'all' || p.srcs.has(src)) && (!q || `${p.name} ${p.sitesText} ${p.srcList.join(' ')}`.toLowerCase().includes(q)));
@@ -517,8 +606,11 @@
       card.querySelectorAll('.em-s .chip').forEach((b) => b.addEventListener('click', () => { src = b.dataset.s; store.set('cl_emails_src', src); drawChips(); draw(); }));
     };
     const draw = () => {
+      people.forEach((p) => (p.mailed = mlog[p.em]?.at || 0));
       const rows = shown();
       $('.count', card).textContent = `${num(rows.length)} ${rows.length === 1 ? 'person' : 'people'}`;
+      const sa = $('#emSendAll', card);
+      if (sa && !sa.disabled) sa.textContent = `Send to all ${num(rows.length)}`;
       $('#emCopy', card).textContent = `Copy ${num(rows.length)} emails`;
       const list = rows.map((p) => p.em), batches = [];
       for (let i = 0; i < list.length; i += 40) batches.push(list.slice(i, i + 40));
@@ -526,6 +618,35 @@
       table($('.tbl', card), cols, rows, { sort: 'last', pageSize: 500 });
     };
     $('input[type=search]', card).addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); draw(); });
+    $('.tbl', card).addEventListener('click', (e) => {
+      const b = e.target.closest('.em-send');
+      if (!b || b.disabled) return;
+      const p = people.find((x) => x.em === b.dataset.em);
+      if (p) sendOne(p, b);
+    });
+    const sa = $('#emSendAll', card);
+    if (sa) sa.addEventListener('click', async () => {
+      const subject = subjEl.value.trim(), body = bodyEl.value.trim();
+      if (!subject || !body) { alert('Write a subject and a message first.'); return; }
+      const list = shown().filter((p) => !p.off);
+      const already = list.filter((p) => mlog[p.em]?.s === subject.slice(0, 200));
+      let go = list;
+      if (already.length) {
+        const skip = confirm(`${already.length} of them already got a mail with this subject. OK = skip them, Cancel = choose again.`);
+        if (!skip) return;
+        go = list.filter((p) => !already.includes(p));
+      }
+      if (!go.length) { alert('Nobody left to send to.'); return; }
+      if (!confirm(`Send "${subject}" from ${MAIL_FROM} to ${go.length} ${go.length === 1 ? 'person' : 'people'}? Each gets their own copy.`)) return;
+      sa.disabled = true;
+      try {
+        const res = await sendMails(go, subject, body, (done) => { sa.textContent = `Sending… ${done.length}/${go.length}`; });
+        const bad = res.filter((r) => !r.ok);
+        alert(`Sent ${res.length - bad.length} of ${go.length}.${bad.length ? `\n\nFailed:\n${bad.slice(0, 10).map((r) => `${r.email}: ${r.error}`).join('\n')}` : ''}`);
+      } catch (e) { alert(`Sending stopped: ${e.message}`); }
+      sa.disabled = false;
+      draw();
+    });
     $('#emCopy', card).addEventListener('click', async (e) => {
       const list = shown().map((p) => p.em).join(', ');
       try { await navigator.clipboard.writeText(list); e.target.textContent = 'Copied!'; } catch { prompt('Copy these emails:', list); }
@@ -562,5 +683,5 @@
     }
   }
 
-  window.USERS = { route, clear: () => { ucache = null; acache = null; }, stop: () => {} };
+  window.USERS = { route, clear: () => { ucache = null; acache = null; mcache = null; }, stop: () => {} };
 })();

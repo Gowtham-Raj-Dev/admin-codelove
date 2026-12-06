@@ -56,6 +56,14 @@ service cloud.firestore {
         && request.resource.data.users is list;
     }
 
+    // When each person was last mailed from Users → Emails. Owner only.
+    //   ml/{e_<email>} = { e, at, s, n }
+    match /ml/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && id.matches('^e_[a-z0-9_]{1,140}$')
+        && request.resource.data.keys().hasOnly(['e', 'at', 's', 'n']);
+    }
+
     // APK download counts for apps.codelove.in: ONE public doc dl/apps = { n: { <appId>: count } }.
     // Anyone may read it; a write may only add exactly 1 to exactly one app id.
     function okAppId(k) {

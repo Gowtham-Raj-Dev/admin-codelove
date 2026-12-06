@@ -67,6 +67,11 @@ window.ADMIN_CONFIG = {
     'noiseremover.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-65L0LB1CJT'] },
   },
 
+  // Users → Emails → Send: mail goes from this Zoho address through the codeloveSendMail Cloud Function
+  // (youtube-for-me/functions/src/codelove/mail.ts, project fir-4b5dc). Empty mailApi hides the Send buttons.
+  mailFrom: 'gowtham@codelove.in',
+  mailApi: 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveSendMail',
+
   // Firebase projects whose signed-in accounts show on Users → Emails
   // (scripts/export-firebase-users.mjs → "Import users file"). A host gets the site's icon and name.
   authProjects: {
