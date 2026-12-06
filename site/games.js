@@ -2,7 +2,8 @@
  * Playgama vs GameMonetize side by side.
  *
  * Plays come from our own tracker: VOLTARC's Play button has data-cl="Play · pg" (Playgama game) or "Play · gm"
- * (GameMonetize game), so each play lands in the day doc's clk map as "/game/<slug>/ :: Play · gm".
+ * (GameMonetize game), so each play lands in the day doc's clk map as "/game/<slug>/ :: Play · gm". The shared player
+ * for GameMonetize games without a page adds the title: "/play/ :: Play · gm · <title>".
  * Revenue cannot be read automatically (neither Playgama nor GameMonetize has a reporting API), so it is typed in
  * per day on the "Enter revenue" page and saved to Firestore gr/{YYYY-MM-DD} = { pg, gm, at } (owner only).
  * With both, the page shows revenue per 1,000 plays for each platform, which is the fair comparison. */
@@ -44,13 +45,15 @@
         const s = dec(k), i = s.lastIndexOf(' :: ');
         if (i < 0) continue;
         const label = s.slice(i + 4).trim();
-        if (!/^Play · (pg|gm)$/.test(label)) continue;
-        const src = label.endsWith('gm') ? 'gm' : 'pg', n = clk[k] || 0;
+        const lm = label.match(/^Play · (pg|gm)(?: · (.+))?$/);
+        if (!lm) continue;
+        const src = lm[1], n = clk[k] || 0;
         day[src] += n;
         if (src === 'gm') gm += n; else pg += n;
+        // /game/<slug>/ pages carry the slug in the path; the shared /play/ page puts the title in the label.
         const m = s.slice(0, i).match(/\/game\/([^/]+)/);
-        const slug = m ? m[1] : s.slice(0, i);
-        const g = (games[src + ':' + slug] ||= { slug, src, plays: 0 });
+        const slug = lm[2] ? lm[2] : m ? m[1] : s.slice(0, i);
+        const g = (games[src + ':' + slug] ||= { slug, src, plays: 0, title: Boolean(lm[2]) });
         g.plays += n;
       }
     });
@@ -123,7 +126,7 @@
         <div class="card-head"><h2>${dotName(src)}</h2>${best === src ? '<span class="pill good">Earns more per play</span>' : ''}</div>
         <div class="gm-big"><span class="gm-big-v">${hasRev ? usd(k[src]) : '–'}</span><span class="gm-big-l">per 1,000 plays</span></div>
         <dl class="gm-dl">
-          <div><dt>Games on VOLTARC</dt><dd>${st.error ? '–' : num(src === 'pg' ? st.playgama : st.gamemonetize)}${ng && ng[src] ? ` <span class="muted">· +${num(ng[src])} new</span>` : ''}</dd></div>
+          <div><dt>Games on VOLTARC</dt><dd>${st.error ? '–' : num(src === 'pg' ? st.playgama : st.gamemonetize)}${!st.error && src === 'gm' && st.gamemonetizeAll ? ` <span class="muted">pages · ${num(st.gamemonetizeAll)} playable</span>` : ''}${ng && ng[src] ? ` <span class="muted">· +${num(ng[src])} new</span>` : ''}</dd></div>
           <div><dt>Plays</dt><dd>${num(c[src])} <span class="muted">· ${share}% of all</span></dd></div>
           <div><dt>Revenue</dt><dd>${usd(rc[src])}</dd></div>
           <div><dt>vs previous period</dt><dd>${deltaHtml(c[src], p[src])}</dd></div>
@@ -144,7 +147,7 @@
           : `<div class="stat-grid">
           ${tile('Games on VOLTARC', num(st.total), `updated ${esc(new Date(st.updated).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))} IST`)}
           ${tile(dotName('pg'), num(st.playgama), ng.pg ? `+${num(ng.pg)} new in this range` : 'no new games in this range', ng.pg ? 'good' : '')}
-          ${tile(dotName('gm'), num(st.gamemonetize), ng.gm ? `+${num(ng.gm)} new in this range` : 'no new games in this range', ng.gm ? 'good' : '')}
+          ${tile(dotName('gm'), num(st.gamemonetize), `pages${ng.gm ? ` · +${num(ng.gm)} new` : ''}${st.gamemonetizeAll ? ` · ${num(st.gamemonetizeAll)} playable in all` : ''}`, ng.gm ? 'good' : '')}
           ${tile('New games', num(ng.pg + ng.gm), `${ng.removed ? `${num(ng.removed)} removed · ` : ''}<a href="${CL.link({ src: 'gm', tab: 'new' })}">see the list →</a>`)}
         </div>`}
         <div class="grid2">${cmp('pg')}${cmp('gm')}</div>`);
@@ -175,7 +178,9 @@
     paint(pageHead(EYEBROW, 'Most played games', `${esc(rangeText(R))} · ${num(c.pg + c.gm)} plays on ${num(c.games.length)} games`) + sinceNote(R)
       + '<section class="card"><div class="card-head"><h2>Games</h2></div><div class="tbl"></div></section>');
     table($('.tbl', app), [
-      { key: 'slug', label: 'Game', html: (r) => `<a href="https://${HOST}/game/${encodeURIComponent(r.slug)}/" target="_blank" rel="noopener">${esc(r.slug.replace(/-/g, ' '))}</a>` },
+      { key: 'slug', label: 'Game', html: (r) => r.title
+        ? `<a href="https://${HOST}/more-games/?q=${encodeURIComponent(r.slug)}" target="_blank" rel="noopener">${esc(r.slug)}</a> <span class="muted">· More Games</span>`
+        : `<a href="https://${HOST}/game/${encodeURIComponent(r.slug)}/" target="_blank" rel="noopener">${esc(r.slug.replace(/-/g, ' '))}</a>` },
       { key: 'src', label: 'Platform', html: (r) => dotName(r.src) },
       { key: 'plays', label: 'Plays', num: true, fmt: num, bar: true },
     ], c.games, { sort: 'plays', search: 'Search games', pageSize: 50 });
@@ -194,10 +199,10 @@
     paint(pageHead(EYEBROW, 'New games', `${esc(rangeText(R))} · ${num(ng.pg)} Playgama + ${num(ng.gm)} GameMonetize added${ng.removed ? ` · ${num(ng.removed)} removed` : ''} · now ${num(st.playgama)} + ${num(st.gamemonetize)} = ${num(st.total)} games`)
       + `<div class="stat-grid">
           ${tile(dotName('pg'), num(st.playgama), ng.pg ? `+${num(ng.pg)} new in this range` : 'no new games in this range', ng.pg ? 'good' : '')}
-          ${tile(dotName('gm'), num(st.gamemonetize), ng.gm ? `+${num(ng.gm)} new in this range` : 'no new games in this range', ng.gm ? 'good' : '')}
+          ${tile(dotName('gm'), num(st.gamemonetize), `pages${ng.gm ? ` · +${num(ng.gm)} new` : ''}${st.gamemonetizeAll ? ` · ${num(st.gamemonetizeAll)} playable in all` : ''}`, ng.gm ? 'good' : '')}
           ${tile('Removed', num(ng.removed), 'taken out of the catalog upstream')}
         </div>
-        <section class="card"><div class="card-head"><h2>Games added per day</h2></div><div class="chart cols-chart"></div><p class="note">Playgama's catalog syncs every day at 16:30 IST. GameMonetize is fixed at ${num(st.gamemonetize)} games for the test, so it grows only when the limit is raised.</p></section>
+        <section class="card"><div class="card-head"><h2>Games added per day</h2></div><div class="chart cols-chart"></div><p class="note">Playgama's catalog syncs every day at 16:30 IST. GameMonetize: the top ${num(st.gamemonetize)} games have their own page (fixed limit, grows only when it is raised); all ${num(st.gamemonetizeAll || 0)} are playable on More Games.</p></section>
         <section class="card"><div class="card-head"><h2>Added games</h2></div><div class="tbl"></div></section>`);
     const items = [];
     eachDay(R.start, R.end, (d, dt) => items.push({ label: dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), tip: CL.fmtDate(d), value: per[d] || 0 }));

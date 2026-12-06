@@ -137,7 +137,7 @@ window.ADMIN_CONFIG = {
     'gowtham.codelove.in': 'gowtham-portfolio',
     'webly.codelove.in': 'webly-codelove',
     'satisfying-video-maker.codelove.in': 'satisfying-video-maker',
-    'voltarc.codelove.in': 'playgama.codelove',
+    'voltarc.codelove.in': 'voltarc-codelove',
     'iloveconvert.codelove.in': 'i-love-convert',
     'minisites.codelove.in': 'minisites-codelove',
     'noiseremover.codelove.in': 'noise-remover',
