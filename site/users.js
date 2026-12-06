@@ -394,11 +394,12 @@
     }
     return acache;
   }
+  const HIDDEN = new Set(ADMIN.emailsHidden || []);
   function mergeEmails(docs, tracked) {
     const by = new Map();
     const add = (em, o) => {
       em = String(em || '').trim().toLowerCase();
-      if (!em || !em.includes('@')) return;
+      if (!em || !em.includes('@') || HIDDEN.has(o.src)) return;
       const p = by.get(em) || { em, nm: '', ph: '', srcs: new Set(), srcLast: {}, prov: new Set(), first: 0, last: 0, v: false, off: false };
       if (!p.nm && o.nm) p.nm = o.nm;
       if (!p.ph && o.ph) p.ph = o.ph;
@@ -412,7 +413,8 @@
       by.set(em, p);
     };
     for (const d of docs) {
-      const src = AUTH[d.id] || d.name || d.id;
+      const src = AUTH[d.id];
+      if (!src) continue;
       for (const u of d.users || []) add(u.e, { nm: u.n, ph: u.ph, p: u.p, c: u.c, l: u.l, v: u.v, d: u.d, src });
     }
     for (const u of tracked) {
@@ -437,7 +439,7 @@
     const db = OWN.db(), at = Date.now();
     let n = 0;
     for (const [id, p] of Object.entries(data.projects)) {
-      if (!/^[a-z0-9-]{3,40}$/.test(id)) continue;
+      if (!/^[a-z0-9-]{3,40}$/.test(id) || !AUTH[id]) continue;
       const users = (p.users || []).filter((u) => u && (u.e || u.n)).map((u) => {
         const o = { e: String(u.e || '').toLowerCase().slice(0, 120), n: String(u.n || '').slice(0, 80), ph: String(u.ph || '').slice(0, 400), p: String(u.p || '').slice(0, 60), v: !!u.v, c: Number(u.c) || 0, l: Number(u.l) || 0 };
         if (u.d) o.d = true;
@@ -478,7 +480,8 @@
       subject: `New on ${name}: a fresh feature for you 🎉`,
       body: `Hi {name},\n\nThanks for using ${name}! We have just released a new feature on ${name}, and it is live now. 🎉\n\nOpen ${name} and try it:\n{link}\n\nThis is only the start. We can make ${name} even better with your ideas: what should we add or improve next? Just reply to this mail. I read every reply.\n\nThanks,\nGowtham\n{link}\nhttps://codelove.in`,
     };
-  }  const tplKey = (label) => 'cl_mail_tpl_' + label;
+  }
+  const tplKey = (label) => 'cl_mail_tpl_' + label;
   function getTpl(label) {
     try { const x = JSON.parse(store.get(tplKey(label)) || 'null'); if (x && x.subject && x.body) return x; } catch { /* default */ }
     return defaultTpl(label);
@@ -491,7 +494,8 @@
       .split(/\n{2,}/).map((para) => `<p style="margin:0 0 14px">${para.replace(/\n/g, '<br>')}</p>`).join('');
     return `<div style="font:15px/1.6 Arial,Helvetica,sans-serif;color:#1f2328;max-width:600px">${body}`
       + `<p style="margin:24px 0 0;font-size:12px;color:#8b929b">You're getting this because you signed in on ${esc(srcName(label))}. Don't want these mails? Just reply "stop" and I won't mail you again.</p></div>`;
-  }  // pick(p) → { label, subject, body } for that person.
+  }
+  // pick(p) → { label, subject, body } for that person.
   async function sendMails(list, pick, onProgress) {
     const user = firebase.auth().currentUser;
     if (!user) throw new Error('Sign in again.');
@@ -527,6 +531,63 @@
     return out;
   }
 
+  // ---------- auto welcome mail (new sign-ups) ----------
+  // mt/{host_with_underscores} = { on, s, b, n, l, at }. t.js asks codeloveWelcome when it sees a new account on a site;
+  // the function sends this mail once per person per site, only if "on".
+  const WELCOME_API = ADMIN.welcomeApi || '';
+  const welcomeSites = () => [...new Set(Object.values(AUTH).map((l) => (isHost(l) ? l : LINKS[l] ? new URL(LINKS[l]).hostname : '')).filter((h) => h && h.endsWith('codelove.in') && !HIDDEN.has(h)))];
+  const mtKey = (host) => host.replace(/\./g, '_');
+  function defaultWelcome(host) {
+    const name = siteName(host);
+    return {
+      s: `Welcome to ${name}, {name} 👋`,
+      b: `Hi {name},\n\nWelcome to ${name}! Thanks for signing up. 🎉\n\nYou can start right here:\n{link}\n\nIf anything is unclear, or you have an idea to make ${name} better, just reply to this mail. I read every reply.\n\nThanks,\nGowtham\n{link}\nhttps://codelove.in`,
+    };
+  }
+  async function getWelcomeLog() {
+    if (!WELCOME_API) return [];
+    try {
+      const t = await firebase.auth().currentUser.getIdToken();
+      const r = await fetch(WELCOME_API, { headers: { Authorization: `Bearer ${t}` } });
+      return r.ok ? ((await r.json()).sent || []).filter((x) => x.ok) : [];
+    } catch { return []; }
+  }
+  async function welcomeCard(wlog) {
+    const sites = welcomeSites();
+    const docs = {};
+    try { (await OWN.db().collection('mt').get()).forEach((d) => (docs[d.id] = d.data())); } catch { /* rules not deployed yet */ }
+    const sentBy = {};
+    wlog.forEach((x) => (sentBy[x.site] = (sentBy[x.site] || 0) + 1));
+    const tplOf = (h) => { const d = docs[mtKey(h)], def = defaultWelcome(h); return { on: !!d?.on, s: d?.s || def.s, b: d?.b || def.b }; };
+    const card = el('section', 'card', `<div class="card-head"><h2>Auto welcome mail</h2><span class="note">New sign-ups get one welcome mail from ${esc(MAIL_FROM)} · free</span></div>
+      <p class="note" style="margin-top:0">When someone makes a <b>new account</b> on a site (verified email, in the last 3 days), they get that site's welcome mail <b>once</b>. People who signed up before get nothing. Switch each site on or off and edit its mail. <code>{name}</code> = first name · <code>{site}</code> = site name · <code>{link}</code> = site link.</p>
+      <div class="wm-list">${sites.map((h) => { const t = tplOf(h); return `<div class="wm-row" data-h="${esc(h)}">
+        <div class="wm-top">${siteChip(h)}<span class="muted wm-n">${sentBy[h] ? `${num(sentBy[h])} sent` : 'none sent yet'}</span>
+          <button type="button" class="btn sm wm-edit">Edit mail</button>
+          <label class="wm-switch"><input type="checkbox" class="wm-on"${t.on ? ' checked' : ''}><span>${t.on ? 'On' : 'Off'}</span></label></div>
+        <div class="wm-body" hidden>
+          <label class="em-field"><span>Subject</span><input type="text" class="wm-s" maxlength="200" value="${esc(t.s)}"></label>
+          <label class="em-field"><span>Message</span><textarea class="wm-b" rows="10" maxlength="5000">${esc(t.b)}</textarea></label>
+          <div class="em-actions"><button type="button" class="btn primary sm wm-save">Save</button><button type="button" class="btn sm wm-reset">Reset to default</button><span class="note wm-st"></span></div>
+        </div></div>`; }).join('')}</div>`);
+    const save = async (row, st) => {
+      const h = row.dataset.h, on = $('.wm-on', row).checked;
+      const doc = { on, s: $('.wm-s', row).value.trim().slice(0, 200), b: $('.wm-b', row).value.slice(0, 5000), n: siteName(h), l: siteLink(h), at: Date.now() };
+      if (on && (!doc.s || !doc.b.trim())) { alert('Write a subject and a message first.'); $('.wm-on', row).checked = false; return; }
+      st.textContent = 'Saving…';
+      try { await OWN.db().collection('mt').doc(mtKey(h)).set(doc); st.textContent = 'Saved ✓'; } catch (e) { st.textContent = `Couldn't save: ${e.message}`; }
+      $('.wm-switch span', row).textContent = on ? 'On' : 'Off';
+    };
+    card.querySelectorAll('.wm-row').forEach((row) => {
+      const st = $('.wm-st', row);
+      $('.wm-edit', row).addEventListener('click', () => { const b = $('.wm-body', row); b.hidden = !b.hidden; });
+      $('.wm-on', row).addEventListener('change', () => save(row, st));
+      $('.wm-save', row).addEventListener('click', () => save(row, st));
+      $('.wm-reset', row).addEventListener('click', () => { const d = defaultWelcome(row.dataset.h); $('.wm-s', row).value = d.s; $('.wm-b', row).value = d.b; st.textContent = 'Default back: press Save to keep it.'; });
+    });
+    return card;
+  }
+
   const EMAIL_FILTERS = [
     ['all', 'Everyone', () => true],
     ['active30', 'Signed in, last 30 days', (p) => p.last && Date.now() - p.last <= 30 * 864e5],
@@ -535,8 +596,17 @@
   ];
 
   async function viewEmails(alive) {
-    const [docs, tracked, mlog] = await Promise.all([getAuthDocs(), getUsers().catch(() => []), getMailLog()]);
+    let [docs, tracked, mlog, wlog] = await Promise.all([getAuthDocs(), getUsers().catch(() => []), getMailLog(), getWelcomeLog()]);
+    const wby = {};
+    wlog.forEach((x) => { if (!wby[x.e] || x.at > wby[x.e].at) wby[x.e] = x; });
     if (!alive()) return;
+    // lists imported from projects that are no longer in authProjects: delete them (their people go too)
+    const stale = docs.filter((d) => !AUTH[d.id]);
+    if (stale.length) {
+      stale.forEach((d) => OWN.db().collection('au').doc(d.id).delete().catch(() => {}));
+      docs = docs.filter((d) => AUTH[d.id]);
+      acache = Promise.resolve(docs);
+    }
     const hideMe = store.get('cl_users_hide_me') !== '0';
     const all = mergeEmails(docs, tracked);
     const people = all.filter((p) => !(hideMe && p.me));
@@ -558,7 +628,8 @@
       } catch (err) { st.textContent = `Import failed: ${err.message}`; }
     });
 
-    if (!people.length) return;
+    if (WELCOME_API) app.append(await welcomeCard(wlog));
+    if (!alive() || !people.length) return;
 
     // by source
     const srcCount = {};
@@ -616,8 +687,9 @@
       return { label, ...getTpl(label) };
     };
     const sentCell = (p) => {
-      const m = mlog[p.em];
-      return m ? `<span class="em-sent" title="${esc(`${m.n} mail${m.n === 1 ? '' : 's'} · last: ${m.s}`)}">Sent ${esc(ago(m.at))}</span>` : '<span class="muted">–</span>';
+      const m = mlog[p.em], w = wby[p.em];
+      if (m) return `<span class="em-sent" title="${esc(`${m.n} mail${m.n === 1 ? '' : 's'} · last: ${m.s}${w ? ` · welcome mail ${when(w.at)}` : ''}`)}">Sent ${esc(ago(m.at))}</span>`;
+      return w ? `<span class="em-sent" title="${esc(`Welcome mail (${srcName(w.site)}): ${w.s || ''}`)}">Welcome ${esc(ago(w.at))}</span>` : '<span class="muted">–</span>';
     };
     const sendOne = async (p, btn) => {
       if (src !== 'all' && (!subjEl.value.trim() || !bodyEl.value.trim())) { alert('Write a subject and a message first.'); return; }
@@ -635,11 +707,14 @@
       <div class="chips em-f" role="group" aria-label="Filter"></div>
       <div class="chips em-s" role="group" aria-label="Site"></div>
       <div class="table-tools"><label class="search">${icon('search')}<input type="search" placeholder="Search name, email or site" aria-label="Search"></label><span class="muted count"></span></div>
+      ${MAIL_API ? '<div class="em-actions em-pickbar"><button type="button" class="btn sm" id="emPickAll">Select all shown</button><button type="button" class="btn sm" id="emPickNone" hidden>Clear selection</button><span class="note" id="emPickN">Tick people in the list to send to only them</span><button type="button" class="btn primary" id="emSendPicked" hidden>Send to selected</button></div>' : ''}
       <div class="em-actions">${MAIL_API ? '<button type="button" class="btn primary" id="emSendAll">Send to all</button>' : ''}<button type="button" class="btn" id="emCopy">Copy emails</button><button type="button" class="btn" id="emCsv">Download CSV</button><span class="em-gmail"></span></div>
       <div class="tbl"></div>
       <p class="note">The buttons use the people shown (after filters and search). "Write in Gmail" puts them in <b>BCC</b>, so nobody sees the others' addresses; 40 per mail. Send only useful updates and tell people how to stop getting them.</p>`);
     app.append(card);
+    const picked = new Set();
     const cols = [
+      ...(MAIL_API ? [{ key: 'pick', label: '✓', num: true, html: (p) => `<input type="checkbox" class="em-pick" data-em="${esc(p.em)}" aria-label="Select ${esc(p.em)}"${picked.has(p.em) ? ' checked' : ''}${p.off ? ' disabled' : ''}>` }] : []),
       { key: 'name', label: 'Person', html: (p) => personCell({ ...p, pv: '' }) },
       { key: 'sitesText', label: 'Signed in on', html: (p) => `<span class="u-sites">${p.srcList.map(srcChip).join('')}</span>` },
       { key: 'provText', label: 'Login', html: (p) => `${esc(p.provText || '–')}${p.v ? '' : ' <span class="muted" title="Email not verified">·&nbsp;not verified</span>'}${p.off ? ' <span class="muted">· disabled</span>' : ''}` },
@@ -648,7 +723,17 @@
       { key: 'mailed', label: 'Mailed', num: true, html: sentCell },
     ];
     if (MAIL_API) cols.push({ key: 'em', label: '', html: (p) => `<button type="button" class="btn sm em-send" data-em="${esc(p.em)}">Send</button>` });
-    people.forEach((p) => (p.mailed = mlog[p.em]?.at || 0));
+    people.forEach((p) => (p.mailed = mlog[p.em]?.at || wby[p.em]?.at || 0));
+    // selection bar: how many are ticked, and the buttons that go with it
+    const pickBar = () => {
+      if (!MAIL_API) return;
+      people.forEach((p) => (p.pick = picked.has(p.em) ? 1 : 0));
+      const n = picked.size, sp = $('#emSendPicked', card);
+      $('#emPickN', card).textContent = n ? `${num(n)} selected` : 'Tick people in the list to send to only them';
+      $('#emPickNone', card).hidden = !n;
+      sp.hidden = !n;
+      if (!sp.disabled) sp.textContent = `Send to ${num(n)} selected`;
+    };
     const shown = () => {
       const fn = EMAIL_FILTERS.find((x) => x[0] === f)[2];
       return people.filter((p) => fn(p) && (src === 'all' || p.srcs.has(src)) && (!q || `${p.name} ${p.sitesText} ${p.srcList.join(' ')}`.toLowerCase().includes(q)));
@@ -662,7 +747,7 @@
       document.querySelectorAll('.em-s .chip, .em-t .chip').forEach((b) => b.addEventListener('click', () => { src = b.dataset.s; store.set('cl_emails_src', src); loadTpl(); drawChips(); draw(); }));
     };
     const draw = () => {
-      people.forEach((p) => (p.mailed = mlog[p.em]?.at || 0));
+      people.forEach((p) => (p.mailed = mlog[p.em]?.at || wby[p.em]?.at || 0));
       const rows = shown();
       $('.count', card).textContent = `${num(rows.length)} ${rows.length === 1 ? 'person' : 'people'}`;
       const sa = $('#emSendAll', card);
@@ -671,6 +756,7 @@
       const list = rows.map((p) => p.em), batches = [];
       for (let i = 0; i < list.length; i += 40) batches.push(list.slice(i, i + 40));
       $('.em-gmail', card).innerHTML = batches.map((b, i) => `<a class="btn" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm&fs=1&bcc=${encodeURIComponent(b.join(','))}">Write in Gmail${batches.length > 1 ? ` ${i + 1}/${batches.length}` : ''}</a>`).join('');
+      pickBar();
       table($('.tbl', card), cols, rows, { sort: 'last', pageSize: 500 });
     };
     $('input[type=search]', card).addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); draw(); });
@@ -680,10 +766,22 @@
       const p = people.find((x) => x.em === b.dataset.em);
       if (p) sendOne(p, b);
     });
-    const sa = $('#emSendAll', card);
-    if (sa) sa.addEventListener('click', async () => {
+    $('.tbl', card).addEventListener('change', (e) => {
+      const c = e.target.closest('.em-pick');
+      if (!c) return;
+      if (c.checked) picked.add(c.dataset.em); else picked.delete(c.dataset.em);
+      pickBar();
+    });
+    const pa = $('#emPickAll', card);
+    if (pa) {
+      pa.addEventListener('click', () => { shown().filter((p) => !p.off).forEach((p) => picked.add(p.em)); draw(); });
+      $('#emPickNone', card).addEventListener('click', () => { picked.clear(); draw(); });
+    }
+    // send to a group (everyone shown, or the ticked people); skips people who already got the same subject
+    const sendGroup = async (list, btn) => {
       if (src !== 'all' && (!subjEl.value.trim() || !bodyEl.value.trim())) { alert('Write a subject and a message first.'); return; }
-      const list = shown().filter((p) => !p.off);
+      list = list.filter((p) => !p.off);
+      const sa = btn;
       const subjOf = (p) => { const m = pickFor(p); return fill(m.subject, p, m.label).slice(0, 200); };
       const subject = src === 'all' ? 'each site\'s own mail' : subjEl.value.trim();
       const already = list.filter((p) => mlog[p.em]?.s === subjOf(p));
@@ -699,11 +797,16 @@
       try {
         const res = await sendMails(go, pickFor, (done) => { sa.textContent = `Sending… ${done.length}/${go.length}`; });
         const bad = res.filter((r) => !r.ok);
+        res.filter((r) => r.ok).forEach((r) => picked.delete(r.email));
         alert(`Sent ${res.length - bad.length} of ${go.length}.${bad.length ? `\n\nFailed:\n${bad.slice(0, 10).map((r) => `${r.email}: ${r.error}`).join('\n')}` : ''}`);
       } catch (e) { alert(`Sending stopped: ${e.message}`); }
       sa.disabled = false;
       draw();
-    });
+    };
+    const sa = $('#emSendAll', card);
+    if (sa) sa.addEventListener('click', () => sendGroup(shown(), sa));
+    const sp = $('#emSendPicked', card);
+    if (sp) sp.addEventListener('click', () => sendGroup(people.filter((p) => picked.has(p.em)), sp));
     $('#emCopy', card).addEventListener('click', async (e) => {
       const list = shown().map((p) => p.em).join(', ');
       try { await navigator.clipboard.writeText(list); e.target.textContent = 'Copied!'; } catch { prompt('Copy these emails:', list); }

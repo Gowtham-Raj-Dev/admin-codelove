@@ -71,28 +71,27 @@ window.ADMIN_CONFIG = {
   // (youtube-for-me/functions/src/codelove/mail.ts, project fir-4b5dc). Empty mailApi hides the Send buttons.
   mailFrom: 'gowtham@codelove.in',
   mailApi: 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveSendMail',
+  // Auto welcome mail on a new sign-up (codeloveWelcome, youtube-for-me/functions/src/codelove/welcome.ts; t.js calls it).
+  welcomeApi: 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveWelcome',
 
   // {link} in a mail for a source that is not a *.codelove.in host (hosts link to themselves).
   sourceLinks: {
-    'YouTube for Me': 'https://fir-4b5dc.web.app',
     'Admin / Webly': 'https://webly.codelove.in',
   },
 
   // Firebase projects whose signed-in accounts show on Users → Emails
   // (scripts/export-firebase-users.mjs → "Import users file"). A host gets the site's icon and name.
+  // Only these projects are imported and shown; any other project's imported list is deleted on the Emails page.
   authProjects: {
     'link-in-bio-e5fa5': 'linkinbio.codelove.in',
     'minisites-98ba5': 'minisites.codelove.in',
     'for-all-cd03b': 'utubeflow.codelove.in',
-    'downloader-codelove': 'downloader.codelove.in',
     'd-models-bfb95': 'models.codelove.in',
     'video-maker-e4002': 'videomaker.codelove.in',
     'codelove-analytics': 'Admin / Webly',
-    'fir-4b5dc': 'YouTube for Me',
-    'creator-builder-485ad': 'Creator Builder',
-    'digital-card-zrubix': 'Digital Card',
-    'yt-automate-d6e41': 'YT Automate',
   },
+  // Sites left out of Users → Emails (people seen there by the tracker are not shown either).
+  emailsHidden: ['downloader.codelove.in'],
 
   // Friendly names shown in the site picker (falls back to the subdomain).
   siteNames: {

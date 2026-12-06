@@ -16,7 +16,11 @@ import { join } from 'node:path';
 const fb = process.platform === 'win32' ? 'firebase.cmd' : 'firebase';
 const run = (args) => execFileSync(fb, args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], shell: process.platform === 'win32' });
 
-const list = JSON.parse(run(['projects:list', '--json'])).result || [];
+// Only the projects listed in site/config.js → authProjects (the ones shown on the Emails page).
+const cfg = readFileSync(new URL('../site/config.js', import.meta.url), 'utf8');
+const block = (cfg.match(/authProjects:\s*\{([\s\S]*?)\}/) || [])[1] || '';
+const wanted = new Set([...block.matchAll(/'([a-z0-9-]{3,40})'\s*:/g)].map((m) => m[1]));
+const list = (JSON.parse(run(['projects:list', '--json'])).result || []).filter((p) => wanted.has(p.projectId));
 const tmp = mkdtempSync(join(tmpdir(), 'fb-users-'));
 const out = { exportedAt: Date.now(), projects: {} };
 let total = 0;

@@ -359,7 +359,25 @@
   function checkUser() {
     if (uOff) return;
     if (manual !== undefined) return setUser(manual);
-    readFirebaseUser(function (v) { if (manual === undefined) setUser(toUser(v)); });
+    readFirebaseUser(function (v) { if (manual === undefined) { setUser(toUser(v)); welcome(v); } });
+  }
+  // Welcome mail: a NEW account (made in the last 3 days, verified address) → ask the codeloveWelcome function once.
+  // It checks the person's own ID token, sends that site's welcome mail if it is switched on, and never sends twice.
+  var WELCOME = 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveWelcome';
+  function welcome(v) {
+    try {
+      if (!v || !v.email || !v.emailVerified || !v.uid || host === 'localhost') return;
+      var ca = Number(v.createdAt) || 0, st = v.stsTokenManager || {};
+      if (!ca || Date.now() - ca > 3 * 864e5) return;
+      var wk = 'cl_wm_' + site + '_' + v.uid;
+      if (lg(wk) || sg(wk)) return;
+      if (!st.accessToken || (Number(st.expirationTime) || 0) < Date.now() + 60000) return; // the site refreshes it soon
+      ss(wk, '1');
+      fetch(WELCOME, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + st.accessToken }, body: JSON.stringify({ createdAt: ca }) })
+        .then(function (r) { return r.json(); })
+        .then(function (j) { if (j && (j.ok || /^(already|old account|unverified|owner)$/.test(j.why))) ls(wk, '1'); })
+        .catch(function () { });
+    } catch (e) { }
   }
   window.clUser = function (u) { manual = u ? toUser(u) : null; setUser(manual); };
   function userWrites() {

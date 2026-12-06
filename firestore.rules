@@ -63,6 +63,16 @@ service cloud.firestore {
       allow create, update: if isOwner() && id.matches('^e_[a-z0-9_]{1,140}$')
         && request.resource.data.keys().hasOnly(['e', 'at', 's', 'n']);
     }
+    // mt/{host_with_underscores} = welcome mail per site { on, s: subject, b: body, n: site name, l: link, at }.
+    // Anyone may read one (the codeloveWelcome function reads it; it holds no private data); only the owner writes.
+    match /mt/{id} {
+      allow get: if true;
+      allow list, delete: if isOwner();
+      allow create, update: if isOwner() && id.matches('^[a-z0-9_-]{3,80}$')
+        && request.resource.data.keys().hasOnly(['on', 's', 'b', 'n', 'l', 'at'])
+        && request.resource.data.on is bool && request.resource.data.s is string && request.resource.data.s.size() <= 200
+        && request.resource.data.b is string && request.resource.data.b.size() <= 5000;
+    }
 
     // APK download counts for apps.codelove.in: ONE public doc dl/apps = { n: { <appId>: count } }.
     // Anyone may read it; a write may only add exactly 1 to exactly one app id.
