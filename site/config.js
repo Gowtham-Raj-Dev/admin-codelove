@@ -72,6 +72,12 @@ window.ADMIN_CONFIG = {
   mailFrom: 'gowtham@codelove.in',
   mailApi: 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveSendMail',
 
+  // {link} in a mail for a source that is not a *.codelove.in host (hosts link to themselves).
+  sourceLinks: {
+    'YouTube for Me': 'https://fir-4b5dc.web.app',
+    'Admin / Webly': 'https://webly.codelove.in',
+  },
+
   // Firebase projects whose signed-in accounts show on Users → Emails
   // (scripts/export-firebase-users.mjs → "Import users file"). A host gets the site's icon and name.
   authProjects: {

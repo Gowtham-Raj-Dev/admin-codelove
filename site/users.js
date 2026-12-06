@@ -399,10 +399,11 @@
     const add = (em, o) => {
       em = String(em || '').trim().toLowerCase();
       if (!em || !em.includes('@')) return;
-      const p = by.get(em) || { em, nm: '', ph: '', srcs: new Set(), prov: new Set(), first: 0, last: 0, v: false, off: false };
+      const p = by.get(em) || { em, nm: '', ph: '', srcs: new Set(), srcLast: {}, prov: new Set(), first: 0, last: 0, v: false, off: false };
       if (!p.nm && o.nm) p.nm = o.nm;
       if (!p.ph && o.ph) p.ph = o.ph;
       p.srcs.add(o.src);
+      p.srcLast[o.src] = Math.max(p.srcLast[o.src] || 0, o.l || o.c || 0);
       String(o.p || '').split(',').filter(Boolean).forEach((x) => p.prov.add(PROVIDERS[x] || x));
       if (o.c && (!p.first || o.c < p.first)) p.first = o.c;
       if (o.l && o.l > p.last) p.last = o.l;
@@ -418,7 +419,7 @@
       for (const [k, s] of Object.entries(u.s || {})) add(u.em, { nm: u.nm, ph: u.ph, p: u.pv, c: s.f, l: s.l, v: true, src: hostOf(k) });
     }
     return [...by.values()].map((p) => ({
-      ...p, me: !!OWNER && p.em === OWNER, srcList: [...p.srcs].sort(), provText: [...p.prov].join(', '),
+      ...p, me: !!OWNER && p.em === OWNER, srcList: [...p.srcs].sort((a, b) => (p.srcLast[b] || 0) - (p.srcLast[a] || 0)), provText: [...p.prov].join(', '),
       sitesText: [...p.srcs].map(srcName).join(' '), name: `${p.nm} ${p.em}`,
     }));
   }
@@ -466,21 +467,32 @@
     }
     return mcache;
   }
-  const DEFAULT_MAIL = {
-    subject: 'A quick hello from CodeLove',
-    body: 'Hi {name},\n\nThanks for using {site}! I wanted to share what\'s new on CodeLove.\n\n…\n\nThanks,\nGowtham\nhttps://codelove.in',
-  };
+  // One template per site: people who signed in on Link in Bio get the Link in Bio mail, and so on.
+  // Edits are kept in this browser (localStorage cl_mail_tpl_<site>); "Reset" brings the default back.
+  const LINKS = ADMIN.sourceLinks || {};
+  const siteLink = (label) => LINKS[label] || (isHost(label) ? `https://${label}` : 'https://codelove.in');
+  // Default mail for a site's people. The signature ends with the site's own link, then codelove.in.
+  function defaultTpl(label) {
+    const name = label === 'all' ? '{site}' : srcName(label);
+    return {
+      subject: `New on ${name}: a fresh feature for you 🎉`,
+      body: `Hi {name},\n\nThanks for using ${name}! We have just released a new feature on ${name}, and it is live now. 🎉\n\nOpen ${name} and try it:\n{link}\n\nThis is only the start. We can make ${name} even better with your ideas: what should we add or improve next? Just reply to this mail. I read every reply.\n\nThanks,\nGowtham\n{link}\nhttps://codelove.in`,
+    };
+  }  const tplKey = (label) => 'cl_mail_tpl_' + label;
+  function getTpl(label) {
+    try { const x = JSON.parse(store.get(tplKey(label)) || 'null'); if (x && x.subject && x.body) return x; } catch { /* default */ }
+    return defaultTpl(label);
+  }
   const firstName = (p) => (p.nm || '').trim().split(/\s+/)[0] || 'there';
-  function mailHtml(text, p) {
-    const site = p.srcList.map(srcName)[0] || 'CodeLove';
-    const filled = text.replace(/\{name\}/g, firstName(p)).replace(/\{site\}/g, site);
-    const body = esc(filled)
+  const fill = (text, p, label) => text.replace(/\{name\}/g, firstName(p)).replace(/\{site\}/g, srcName(label)).replace(/\{link\}/g, siteLink(label));
+  function mailHtml(text, p, label) {
+    const body = esc(fill(text, p, label))
       .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')
       .split(/\n{2,}/).map((para) => `<p style="margin:0 0 14px">${para.replace(/\n/g, '<br>')}</p>`).join('');
     return `<div style="font:15px/1.6 Arial,Helvetica,sans-serif;color:#1f2328;max-width:600px">${body}`
-      + `<p style="margin:24px 0 0;font-size:12px;color:#8b929b">You're getting this because you signed in on ${esc(site)}. Don't want these mails? Just reply "stop" and I won't mail you again.</p></div>`;
-  }
-  async function sendMails(list, subject, body, onProgress) {
+      + `<p style="margin:24px 0 0;font-size:12px;color:#8b929b">You're getting this because you signed in on ${esc(srcName(label))}. Don't want these mails? Just reply "stop" and I won't mail you again.</p></div>`;
+  }  // pick(p) → { label, subject, body } for that person.
+  async function sendMails(list, pick, onProgress) {
     const user = firebase.auth().currentUser;
     if (!user) throw new Error('Sign in again.');
     const idToken = await user.getIdToken();
@@ -492,7 +504,7 @@
         res = await fetch(MAIL_API, {
           method: 'POST',
           headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items: chunk.map((p) => ({ email: p.em, subject: subject.replace(/\{name\}/g, firstName(p)), html: mailHtml(body, p) })) }),
+          body: JSON.stringify({ items: chunk.map((p) => { const m = pick(p); return { email: p.em, subject: fill(m.subject, p, m.label), html: mailHtml(m.body, p, m.label) }; }) }),
         });
       } catch {
         throw new Error('The mail server is not reachable. If the Zoho key is not set up yet, sending works after that.');
@@ -504,7 +516,8 @@
         out.push(r);
         if (r.ok) {
           const prev = (await getMailLog())[r.email];
-          const doc = { e: r.email, at, s: subject.slice(0, 200), n: (prev?.n || 0) + 1 };
+          const person = chunk.find((x) => x.em === r.email), m = person ? pick(person) : { subject: '' };
+          const doc = { e: r.email, at, s: (person ? fill(m.subject, person, m.label) : '').slice(0, 200), n: (prev?.n || 0) + 1 };
           (await getMailLog())[r.email] = doc;
           db.collection('ml').doc(mlKey(r.email)).set(doc).catch(() => {});
         }
@@ -552,36 +565,72 @@
     people.forEach((p) => p.srcList.forEach((s) => (srcCount[s] = (srcCount[s] || 0) + 1)));
     const srcs = Object.entries(srcCount).sort((a, b) => b[1] - a[1]);
 
-    // compose box: one mail, sent to each person separately with their own name
-    const draft = { subject: store.get('cl_mail_subject') || DEFAULT_MAIL.subject, body: store.get('cl_mail_body') || DEFAULT_MAIL.body };
+    // compose box: one template per site; each person gets their own copy with their name
+    let f = store.get('cl_emails_filter') || 'all', src = store.get('cl_emails_src') || 'all', q = '';
+    if (!EMAIL_FILTERS.some((x) => x[0] === f)) f = 'all';
+    if (src !== 'all' && !srcCount[src]) src = 'all';
     const comp = el('section', 'card', `<div class="card-head"><h2>Write a mail</h2><span class="note">From ${esc(MAIL_FROM || 'your Zoho address')} · each person gets their own copy</span></div>
-      <label class="em-field"><span>Subject</span><input type="text" id="emSubj" maxlength="200" value="${esc(draft.subject)}"></label>
-      <label class="em-field"><span>Message</span><textarea id="emBody" rows="9">${esc(draft.body)}</textarea></label>
-      <p class="note" style="margin:4px 0 0"><code>{name}</code> becomes the person's first name and <code>{site}</code> the site they signed in on. Links work. A short "reply stop to not get these mails" line is added at the bottom.${MAIL_API ? '' : ' <b>Sending is not set up yet</b> (mailApi in config.js).'}</p>`);
+      <div class="chips em-t" role="group" aria-label="Mail for"></div>
+      <label class="em-field"><span>Subject</span><input type="text" id="emSubj" maxlength="200"></label>
+      <label class="em-field"><span>Message</span><textarea id="emBody" rows="11"></textarea></label>
+      <div class="em-actions"><button type="button" class="btn sm" id="emReset">Reset to default</button><span class="note" id="emWho"></span></div>
+      <div class="em-preview" hidden><div class="em-preview-head"></div><div class="em-preview-body"></div></div>
+      <p class="note" style="margin:4px 0 0"><code>{name}</code> = first name · <code>{site}</code> = site name · <code>{link}</code> = site link. Each site keeps its own mail. On <b>All sites</b>, everyone gets the mail of the site they signed in on. A short "reply stop to not get these mails" line is added at the bottom.${MAIL_API ? '' : ' <b>Sending is not set up yet</b> (mailApi in config.js).'}</p>`);
     app.append(comp);
     const subjEl = $('#emSubj', comp), bodyEl = $('#emBody', comp);
-    subjEl.addEventListener('input', () => store.set('cl_mail_subject', subjEl.value));
-    bodyEl.addEventListener('input', () => store.set('cl_mail_body', bodyEl.value));
+    // the template being edited: the site picked here (= the People site filter)
+    const loadTpl = () => {
+      const all = src === 'all';
+      subjEl.disabled = bodyEl.disabled = all;
+      $('#emReset', comp).hidden = all;
+      if (all) {
+        $('.em-preview', comp).hidden = true;
+        subjEl.value = '';
+        bodyEl.value = '';
+        subjEl.placeholder = 'Pick a site above to see and edit its mail';
+        bodyEl.placeholder = `On "All sites", each person gets the mail of the site they signed in on:\n\n${srcs.map(([k, n]) => `• ${srcName(k)} mail → ${n} ${n === 1 ? 'person' : 'people'}`).join('\n')}\n\nPick a site above to change its mail.`;
+        $('#emWho', comp).textContent = '';
+        return;
+      }
+      const t = getTpl(src);
+      subjEl.value = t.subject; bodyEl.value = t.body;
+      $('#emWho', comp).textContent = `Editing the mail for ${srcName(src)} people`;
+      preview();
+    };
+    // what the first person of that site will get
+    function preview() {
+      const box = $('.em-preview', comp), p = src === 'all' ? null : people.find((x) => x.srcs.has(src));
+      box.hidden = !p;
+      if (!p) return;
+      $('.em-preview-head', box).innerHTML = `<b>Preview</b> · to ${esc(p.nm || p.em)} &lt;${esc(p.em)}&gt; · <b>${esc(fill(subjEl.value, p, src))}</b>`;
+      $('.em-preview-body', box).innerHTML = mailHtml(bodyEl.value, p, src);
+    }
+    const saveTpl = () => { if (src !== 'all') { store.set(tplKey(src), JSON.stringify({ subject: subjEl.value, body: bodyEl.value })); preview(); } };
+    subjEl.addEventListener('input', saveTpl);
+    bodyEl.addEventListener('input', saveTpl);
+    $('#emReset', comp).addEventListener('click', () => { store.set(tplKey(src), ''); loadTpl(); });
+    loadTpl();
+    // which template a person gets: the picked site's, or on All sites their own site's (own edits first, then the general mail)
+    const pickFor = (p) => {
+      const label = src !== 'all' ? src : (p.srcList[0] || 'all');
+      return { label, ...getTpl(label) };
+    };
     const sentCell = (p) => {
       const m = mlog[p.em];
       return m ? `<span class="em-sent" title="${esc(`${m.n} mail${m.n === 1 ? '' : 's'} · last: ${m.s}`)}">Sent ${esc(ago(m.at))}</span>` : '<span class="muted">–</span>';
     };
     const sendOne = async (p, btn) => {
-      const subject = subjEl.value.trim(), body = bodyEl.value.trim();
-      if (!subject || !body) { alert('Write a subject and a message first.'); return; }
+      if (src !== 'all' && (!subjEl.value.trim() || !bodyEl.value.trim())) { alert('Write a subject and a message first.'); return; }
       if (mlog[p.em] && !confirm(`${p.em} was already mailed ${ago(mlog[p.em].at)} ("${mlog[p.em].s}"). Send again?`)) return;
       btn.disabled = true; btn.textContent = 'Sending…';
       try {
-        const [r] = await sendMails([p], subject, body, () => {});
+        const [r] = await sendMails([p], pickFor, () => {});
         if (r?.ok) { btn.textContent = 'Sent ✓'; btn.classList.add('ok'); } else { btn.textContent = 'Failed'; btn.title = r?.error || ''; alert(`Couldn't send to ${p.em}: ${r?.error || 'unknown error'}`); }
       } catch (e) { btn.textContent = 'Send'; alert(`Couldn't send: ${e.message}`); }
       btn.disabled = false;
       setTimeout(draw, 1200);
     };
 
-    let f = store.get('cl_emails_filter') || 'all', src = store.get('cl_emails_src') || 'all', q = '';
-    if (!EMAIL_FILTERS.some((x) => x[0] === f)) f = 'all';
-    if (src !== 'all' && !srcCount[src]) src = 'all';
     const card = el('section', 'card', `<div class="card-head"><h2>People</h2><label class="u-toggle"><input type="checkbox" id="emHideMe"${hideMe ? ' checked' : ''}> Hide me (${esc(OWNER || 'owner')})</label></div>
       <div class="chips em-f" role="group" aria-label="Filter"></div>
       <div class="chips em-s" role="group" aria-label="Site"></div>
@@ -606,9 +655,11 @@
     };
     const drawChips = () => {
       $('.em-f', card).innerHTML = EMAIL_FILTERS.map(([k, label, fn]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === f}">${esc(label)}<span class="chip-n">${num(people.filter(fn).length)}</span></button>`).join('');
-      $('.em-s', card).innerHTML = [['all', people.length], ...srcs].map(([k, n]) => `<button type="button" class="chip" data-s="${esc(k)}" aria-pressed="${k === src}">${esc(k === 'all' ? 'All sites' : srcName(k))}<span class="chip-n">${num(n)}</span></button>`).join('');
+      const siteChips = [['all', people.length], ...srcs].map(([k, n]) => `<button type="button" class="chip" data-s="${esc(k)}" aria-pressed="${k === src}">${esc(k === 'all' ? 'All sites' : srcName(k))}<span class="chip-n">${num(n)}</span></button>`).join('');
+      $('.em-s', card).innerHTML = siteChips;
+      $('.em-t', comp).innerHTML = `<span class="em-t-label">Mail for</span>${siteChips}`;
       card.querySelectorAll('.em-f .chip').forEach((b) => b.addEventListener('click', () => { f = b.dataset.f; store.set('cl_emails_filter', f); drawChips(); draw(); }));
-      card.querySelectorAll('.em-s .chip').forEach((b) => b.addEventListener('click', () => { src = b.dataset.s; store.set('cl_emails_src', src); drawChips(); draw(); }));
+      document.querySelectorAll('.em-s .chip, .em-t .chip').forEach((b) => b.addEventListener('click', () => { src = b.dataset.s; store.set('cl_emails_src', src); loadTpl(); drawChips(); draw(); }));
     };
     const draw = () => {
       people.forEach((p) => (p.mailed = mlog[p.em]?.at || 0));
@@ -631,10 +682,11 @@
     });
     const sa = $('#emSendAll', card);
     if (sa) sa.addEventListener('click', async () => {
-      const subject = subjEl.value.trim(), body = bodyEl.value.trim();
-      if (!subject || !body) { alert('Write a subject and a message first.'); return; }
+      if (src !== 'all' && (!subjEl.value.trim() || !bodyEl.value.trim())) { alert('Write a subject and a message first.'); return; }
       const list = shown().filter((p) => !p.off);
-      const already = list.filter((p) => mlog[p.em]?.s === subject.slice(0, 200));
+      const subjOf = (p) => { const m = pickFor(p); return fill(m.subject, p, m.label).slice(0, 200); };
+      const subject = src === 'all' ? 'each site\'s own mail' : subjEl.value.trim();
+      const already = list.filter((p) => mlog[p.em]?.s === subjOf(p));
       let go = list;
       if (already.length) {
         const skip = confirm(`${already.length} of them already got a mail with this subject. OK = skip them, Cancel = choose again.`);
@@ -645,7 +697,7 @@
       if (!confirm(`Send "${subject}" from ${MAIL_FROM} to ${go.length} ${go.length === 1 ? 'person' : 'people'}? Each gets their own copy.`)) return;
       sa.disabled = true;
       try {
-        const res = await sendMails(go, subject, body, (done) => { sa.textContent = `Sending… ${done.length}/${go.length}`; });
+        const res = await sendMails(go, pickFor, (done) => { sa.textContent = `Sending… ${done.length}/${go.length}`; });
         const bad = res.filter((r) => !r.ok);
         alert(`Sent ${res.length - bad.length} of ${go.length}.${bad.length ? `\n\nFailed:\n${bad.slice(0, 10).map((r) => `${r.email}: ${r.error}`).join('\n')}` : ''}`);
       } catch (e) { alert(`Sending stopped: ${e.message}`); }
