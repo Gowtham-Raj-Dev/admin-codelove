@@ -47,6 +47,15 @@ service cloud.firestore {
                      || okUserSite(request.resource.data.s.diff(resource.data.get('s', {})).affectedKeys().toList()[0]))));
     }
 
+    // Accounts from Firebase Authentication of every project, imported on Users → Emails. Owner only.
+    //   au/{projectId} = { name, at, users: [{ e, n, ph, p, v, c, l, d? }] }
+    match /au/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && id.matches('^[a-z0-9-]{3,40}$')
+        && request.resource.data.keys().hasOnly(['name', 'at', 'users'])
+        && request.resource.data.users is list;
+    }
+
     // APK download counts for apps.codelove.in: ONE public doc dl/apps = { n: { <appId>: count } }.
     // Anyone may read it; a write may only add exactly 1 to exactly one app id.
     function okAppId(k) {

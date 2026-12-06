@@ -376,6 +376,170 @@
     }
   }
 
+  // ---------- emails: everyone who ever signed in, from Firebase Authentication + the tracker ----------
+  // au/{projectId} = { name, at, users: [{ e, n, ph, p, v, c, l, d? }] }, imported from the file that
+  // scripts/export-firebase-users.mjs writes (Firebase Auth of every project). u/ (t.js) adds people seen since.
+  const AUTH = ADMIN.authProjects || {};
+  const isHost = (s) => /\.[a-z]{2,}$/.test(s) && !/\s/.test(s);
+  const srcChip = (label) => (isHost(label) ? siteChip(label) : `<span class="u-site"><span>${esc(label)}</span></span>`);
+  const srcName = (label) => (isHost(label) ? siteName(label) : label);
+  let acache = null;
+  function getAuthDocs() {
+    if (!acache) {
+      acache = OWN.db().collection('au').get().then((snap) => {
+        const out = [];
+        snap.forEach((d) => out.push({ id: d.id, ...d.data() }));
+        return out;
+      }).catch((e) => { acache = null; throw e; });
+    }
+    return acache;
+  }
+  function mergeEmails(docs, tracked) {
+    const by = new Map();
+    const add = (em, o) => {
+      em = String(em || '').trim().toLowerCase();
+      if (!em || !em.includes('@')) return;
+      const p = by.get(em) || { em, nm: '', ph: '', srcs: new Set(), prov: new Set(), first: 0, last: 0, v: false, off: false };
+      if (!p.nm && o.nm) p.nm = o.nm;
+      if (!p.ph && o.ph) p.ph = o.ph;
+      p.srcs.add(o.src);
+      String(o.p || '').split(',').filter(Boolean).forEach((x) => p.prov.add(PROVIDERS[x] || x));
+      if (o.c && (!p.first || o.c < p.first)) p.first = o.c;
+      if (o.l && o.l > p.last) p.last = o.l;
+      if (o.v) p.v = true;
+      if (o.d) p.off = true;
+      by.set(em, p);
+    };
+    for (const d of docs) {
+      const src = AUTH[d.id] || d.name || d.id;
+      for (const u of d.users || []) add(u.e, { nm: u.n, ph: u.ph, p: u.p, c: u.c, l: u.l, v: u.v, d: u.d, src });
+    }
+    for (const u of tracked) {
+      for (const [k, s] of Object.entries(u.s || {})) add(u.em, { nm: u.nm, ph: u.ph, p: u.pv, c: s.f, l: s.l, v: true, src: hostOf(k) });
+    }
+    return [...by.values()].map((p) => ({
+      ...p, me: !!OWNER && p.em === OWNER, srcList: [...p.srcs].sort(), provText: [...p.prov].join(', '),
+      sitesText: [...p.srcs].map(srcName).join(' '), name: `${p.nm} ${p.em}`,
+    }));
+  }
+  const csvCell = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
+  function download(name, text, type) {
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([text], { type }));
+    a.download = name;
+    document.body.append(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  }
+  async function importFile(file, status) {
+    const data = JSON.parse(await file.text());
+    if (!data || typeof data.projects !== 'object') throw new Error('This is not the file from scripts/export-firebase-users.mjs.');
+    const db = OWN.db(), at = Date.now();
+    let n = 0;
+    for (const [id, p] of Object.entries(data.projects)) {
+      if (!/^[a-z0-9-]{3,40}$/.test(id)) continue;
+      const users = (p.users || []).filter((u) => u && (u.e || u.n)).map((u) => {
+        const o = { e: String(u.e || '').toLowerCase().slice(0, 120), n: String(u.n || '').slice(0, 80), ph: String(u.ph || '').slice(0, 400), p: String(u.p || '').slice(0, 60), v: !!u.v, c: Number(u.c) || 0, l: Number(u.l) || 0 };
+        if (u.d) o.d = true;
+        return o;
+      });
+      status(`Saving ${id} (${users.length})…`);
+      await db.collection('au').doc(id).set({ name: String(p.name || id).slice(0, 80), at, users });
+      n += users.length;
+    }
+    acache = null;
+    return n;
+  }
+
+  const EMAIL_FILTERS = [
+    ['all', 'Everyone', () => true],
+    ['active30', 'Signed in, last 30 days', (p) => p.last && Date.now() - p.last <= 30 * 864e5],
+    ['new30', 'Joined, last 30 days', (p) => p.first && Date.now() - p.first <= 30 * 864e5],
+    ['verified', 'Verified email', (p) => p.v],
+  ];
+
+  async function viewEmails(alive) {
+    const [docs, tracked] = await Promise.all([getAuthDocs(), getUsers().catch(() => [])]);
+    if (!alive()) return;
+    const hideMe = store.get('cl_users_hide_me') !== '0';
+    const all = mergeEmails(docs, tracked);
+    const people = all.filter((p) => !(hideMe && p.me));
+    const lastImport = Math.max(0, ...docs.map((d) => d.at || 0));
+    paint(pageHead(EYEBROW, 'Emails', `${num(people.length)} people who signed in on your sites and apps · for sending mail`));
+
+    const imp = el('section', 'card', `<div class="card-head"><h2>Firebase sign-ins</h2><span class="note">${lastImport ? `Last import ${esc(when(lastImport))}` : 'Not imported yet'}</span></div>
+      <p class="note" style="margin-top:0">Everyone in Firebase Authentication of every project. To bring in new sign-ups, run <code>node scripts/export-firebase-users.mjs</code> in admin-codelove (it writes <code>Downloads/codelove-firebase-users.json</code>), then pick that file here. People seen by the tracker (t.js) since 5 Dec 2026 are added automatically.</p>
+      <div class="em-actions"><label class="btn"><input type="file" accept=".json,application/json" hidden id="emFile">Import users file</label><span class="note" id="emStatus"></span></div>`);
+    app.append(imp);
+    $('#emFile', imp).addEventListener('change', async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      const st = $('#emStatus', imp);
+      try {
+        const n = await importFile(f, (t) => (st.textContent = t));
+        st.textContent = `Imported ${num(n)} accounts.`;
+        setTimeout(() => window.dispatchEvent(new HashChangeEvent('hashchange')), 600);
+      } catch (err) { st.textContent = `Import failed: ${err.message}`; }
+    });
+
+    if (!people.length) return;
+
+    // by source
+    const srcCount = {};
+    people.forEach((p) => p.srcList.forEach((s) => (srcCount[s] = (srcCount[s] || 0) + 1)));
+    const srcs = Object.entries(srcCount).sort((a, b) => b[1] - a[1]);
+
+    let f = store.get('cl_emails_filter') || 'all', src = store.get('cl_emails_src') || 'all', q = '';
+    if (!EMAIL_FILTERS.some((x) => x[0] === f)) f = 'all';
+    if (src !== 'all' && !srcCount[src]) src = 'all';
+    const card = el('section', 'card', `<div class="card-head"><h2>People</h2><label class="u-toggle"><input type="checkbox" id="emHideMe"${hideMe ? ' checked' : ''}> Hide me (${esc(OWNER || 'owner')})</label></div>
+      <div class="chips em-f" role="group" aria-label="Filter"></div>
+      <div class="chips em-s" role="group" aria-label="Site"></div>
+      <div class="table-tools"><label class="search">${icon('search')}<input type="search" placeholder="Search name, email or site" aria-label="Search"></label><span class="muted count"></span></div>
+      <div class="em-actions"><button type="button" class="btn primary" id="emCopy">Copy emails</button><button type="button" class="btn" id="emCsv">Download CSV</button><span class="em-gmail"></span></div>
+      <div class="tbl"></div>
+      <p class="note">The buttons use the people shown (after filters and search). "Write in Gmail" puts them in <b>BCC</b>, so nobody sees the others' addresses; 40 per mail. Send only useful updates and tell people how to stop getting them.</p>`);
+    app.append(card);
+    const cols = [
+      { key: 'name', label: 'Person', html: (p) => personCell({ ...p, pv: '' }) },
+      { key: 'sitesText', label: 'Signed in on', html: (p) => `<span class="u-sites">${p.srcList.map(srcChip).join('')}</span>` },
+      { key: 'provText', label: 'Login', html: (p) => `${esc(p.provText || '–')}${p.v ? '' : ' <span class="muted" title="Email not verified">·&nbsp;not verified</span>'}${p.off ? ' <span class="muted">· disabled</span>' : ''}` },
+      { key: 'first', label: 'Joined', num: true, lowFirst: true, html: (p) => `<span title="${esc(when(p.first))}">${esc(p.first ? fmtDate(dayOf(p.first)) : '–')}</span>` },
+      { key: 'last', label: 'Last sign-in', num: true, html: (p) => `<span title="${esc(when(p.last))}">${esc(ago(p.last))}</span>` },
+    ];
+    const shown = () => {
+      const fn = EMAIL_FILTERS.find((x) => x[0] === f)[2];
+      return people.filter((p) => fn(p) && (src === 'all' || p.srcs.has(src)) && (!q || `${p.name} ${p.sitesText} ${p.srcList.join(' ')}`.toLowerCase().includes(q)));
+    };
+    const drawChips = () => {
+      $('.em-f', card).innerHTML = EMAIL_FILTERS.map(([k, label, fn]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === f}">${esc(label)}<span class="chip-n">${num(people.filter(fn).length)}</span></button>`).join('');
+      $('.em-s', card).innerHTML = [['all', people.length], ...srcs].map(([k, n]) => `<button type="button" class="chip" data-s="${esc(k)}" aria-pressed="${k === src}">${esc(k === 'all' ? 'All sites' : srcName(k))}<span class="chip-n">${num(n)}</span></button>`).join('');
+      card.querySelectorAll('.em-f .chip').forEach((b) => b.addEventListener('click', () => { f = b.dataset.f; store.set('cl_emails_filter', f); drawChips(); draw(); }));
+      card.querySelectorAll('.em-s .chip').forEach((b) => b.addEventListener('click', () => { src = b.dataset.s; store.set('cl_emails_src', src); drawChips(); draw(); }));
+    };
+    const draw = () => {
+      const rows = shown();
+      $('.count', card).textContent = `${num(rows.length)} ${rows.length === 1 ? 'person' : 'people'}`;
+      $('#emCopy', card).textContent = `Copy ${num(rows.length)} emails`;
+      const list = rows.map((p) => p.em), batches = [];
+      for (let i = 0; i < list.length; i += 40) batches.push(list.slice(i, i + 40));
+      $('.em-gmail', card).innerHTML = batches.map((b, i) => `<a class="btn" target="_blank" rel="noopener" href="https://mail.google.com/mail/?view=cm&fs=1&bcc=${encodeURIComponent(b.join(','))}">Write in Gmail${batches.length > 1 ? ` ${i + 1}/${batches.length}` : ''}</a>`).join('');
+      table($('.tbl', card), cols, rows, { sort: 'last', pageSize: 500 });
+    };
+    $('input[type=search]', card).addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); draw(); });
+    $('#emCopy', card).addEventListener('click', async (e) => {
+      const list = shown().map((p) => p.em).join(', ');
+      try { await navigator.clipboard.writeText(list); e.target.textContent = 'Copied!'; } catch { prompt('Copy these emails:', list); }
+      setTimeout(draw, 1500);
+    });
+    $('#emCsv', card).addEventListener('click', () => {
+      const rows = shown();
+      const csv = ['Email,Name,Signed in on,Login,Verified,Joined,Last sign-in'].concat(rows.map((p) => [p.em, p.nm, p.srcList.map(srcName).join(' / '), p.provText, p.v ? 'yes' : 'no', p.first ? new Date(p.first).toISOString().slice(0, 10) : '', p.last ? new Date(p.last).toISOString().slice(0, 10) : ''].map(csvCell).join(','))).join('\r\n');
+      download(`codelove-emails-${iso(istToday())}.csv`, '﻿' + csv, 'text/csv;charset=utf-8');
+    });
+    $('#emHideMe', card).addEventListener('change', (e) => { store.set('cl_users_hide_me', e.target.checked ? '1' : '0'); window.dispatchEvent(new HashChangeEvent('hashchange')); });
+    drawChips(); draw();
+  }
+
   // ---------- route ----------
   async function route({ R, alive, site, tab }) {
     OWN.init();
@@ -386,7 +550,8 @@
     if (OWNER && String(user.email || '').toLowerCase() !== OWNER) return OWN.viewSignIn(`${user.email} is not allowed. Sign out (top right) and use ${ADMIN.ownerEmail}.`);
     loading('Loading users…');
     try {
-      if (tab === 'regular') await viewRegular(R, alive, site);
+      if (tab === 'emails') await viewEmails(alive);
+      else if (tab === 'regular') await viewRegular(R, alive, site);
       else if (tab === 'searches') await viewSearches(R, alive, site);
       else await viewPeople(R, alive, site);
     } catch (e) {
@@ -397,5 +562,5 @@
     }
   }
 
-  window.USERS = { route, clear: () => { ucache = null; }, stop: () => {} };
+  window.USERS = { route, clear: () => { ucache = null; acache = null; }, stop: () => {} };
 })();

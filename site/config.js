@@ -67,6 +67,22 @@ window.ADMIN_CONFIG = {
     'noiseremover.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-65L0LB1CJT'] },
   },
 
+  // Firebase projects whose signed-in accounts show on Users → Emails
+  // (scripts/export-firebase-users.mjs → "Import users file"). A host gets the site's icon and name.
+  authProjects: {
+    'link-in-bio-e5fa5': 'linkinbio.codelove.in',
+    'minisites-98ba5': 'minisites.codelove.in',
+    'for-all-cd03b': 'utubeflow.codelove.in',
+    'downloader-codelove': 'downloader.codelove.in',
+    'd-models-bfb95': 'models.codelove.in',
+    'video-maker-e4002': 'videomaker.codelove.in',
+    'codelove-analytics': 'Admin / Webly',
+    'fir-4b5dc': 'YouTube for Me',
+    'creator-builder-485ad': 'Creator Builder',
+    'digital-card-zrubix': 'Digital Card',
+    'yt-automate-d6e41': 'YT Automate',
+  },
+
   // Friendly names shown in the site picker (falls back to the subdomain).
   siteNames: {
     'codelove.in': 'CodeLove',

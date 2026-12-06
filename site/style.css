@@ -1298,3 +1298,19 @@ span.chk-fix { font-size: 12.5px; color: var(--ink-2); }
 .u-detail .u-strip i { width: 8px; height: 18px; }
 .u-toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; color: var(--muted); cursor: pointer; }
 .u-detail { overflow-x: auto; }
+
+/* Small, thin scrollbars on every page (tables, code blocks, the page itself). */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb { background: var(--faint); border-radius: 6px; border: 1px solid transparent; background-clip: padding-box; opacity: .6; }
+::-webkit-scrollbar-thumb:hover { background: var(--muted); background-clip: padding-box; }
+::-webkit-scrollbar-button, ::-webkit-scrollbar-corner { display: none; background: transparent; }
+@supports not selector(::-webkit-scrollbar) {
+  * { scrollbar-width: thin; scrollbar-color: var(--faint) transparent; }
+}
+
+/* Users → Emails */
+.em-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 12px; }
+.em-actions label.btn { cursor: pointer; }
+.em-gmail { display: contents; }
+.chips.em-s { margin-top: -6px; }
