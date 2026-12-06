@@ -487,11 +487,16 @@
     const out = [];
     for (let i = 0; i < list.length; i += 20) {
       const chunk = list.slice(i, i + 20);
-      const res = await fetch(MAIL_API, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ items: chunk.map((p) => ({ email: p.em, subject: subject.replace(/\{name\}/g, firstName(p)), html: mailHtml(body, p) })) }),
-      });
+      let res;
+      try {
+        res = await fetch(MAIL_API, {
+          method: 'POST',
+          headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
+          body: JSON.stringify({ items: chunk.map((p) => ({ email: p.em, subject: subject.replace(/\{name\}/g, firstName(p)), html: mailHtml(body, p) })) }),
+        });
+      } catch {
+        throw new Error('The mail server is not reachable. If the Zoho key is not set up yet, sending works after that.');
+      }
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
       const db = OWN.db(), at = Date.now();
