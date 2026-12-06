@@ -64,6 +64,7 @@ window.ADMIN_CONFIG = {
     'satisfying-video-maker.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-E7XZ96YCVC'] },
     'voltarc.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-65L0LB1CJT'] },
     'iloveconvert.codelove.in': { ga: ['skip', 'CodeLove Analytics covers this site'] },
+    'noiseremover.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-65L0LB1CJT'] },
   },
 
   // Friendly names shown in the site picker (falls back to the subdomain).
@@ -134,6 +135,7 @@ window.ADMIN_CONFIG = {
     'satisfying-video-maker.codelove.in': ['satisfying video maker', 'asmr video generator', 'bouncing ball simulation', 'marble race generator', 'ring escape simulator', 'hydraulic press simulation', 'kinetic sand simulator', 'physics simulation games', 'codelove satisfying maker'],
     'voltarc.codelove.in': ['voltarc', 'free browser games', 'instant play games online', 'free html5 games', '3d webgl browser games', 'play online games no download', 'mobile browser games', 'codelove arcade'],
     'iloveconvert.codelove.in': ['iloveconvert', 'free online converter', 'image converter free', 'pdf tools online', 'json formatter', 'base64 encoder', 'qr code generator', 'codelove tools'],
+    'noiseremover.codelove.in': ['noise remover', 'remove background noise from audio', 'ai noise remover', 'free noise remover online', 'voice enhancer', 'remove noise from video', 'audio cutter', 'audio joiner', 'mp3 cutter', 'codelove noise remover'],
   },
 
   // Google Search → "Index status": pages are read from each site's sitemap.xml + pages Google showed in
