@@ -72,14 +72,38 @@
     return { daily, pg, gm };
   }
 
+  // Catalog size and new games per day, published by VOLTARC's build (scripts/prepare-catalog.mjs).
+  const STATS_URL = `https://${HOST}/data/catalog-stats.json`;
+  let statsCache = null;
+  async function loadStats() {
+    if (statsCache) return statsCache;
+    try {
+      const r = await fetch(`${STATS_URL}?t=${Date.now()}`, { cache: 'no-store' });
+      statsCache = r.ok ? await r.json() : { error: `HTTP ${r.status}` };
+    } catch (e) { statsCache = { error: e.message }; }
+    return statsCache;
+  }
+  /** New games in a range from the stats history: [{date, s, t, src}] plus counts per platform. Launch day is not "new". */
+  function newGames(st, start, end) {
+    const list = [];
+    let removed = 0;
+    for (const e of st.history || []) {
+      if (e.date < start || e.date > end || e.launch) continue;
+      for (const a of e.added || []) list.push({ date: e.date, s: a.s, t: a.t, src: a.src });
+      removed += e.removed || 0;
+    }
+    return { list, pg: list.filter((x) => x.src === 'pg').length, gm: list.filter((x) => x.src === 'gm').length, removed };
+  }
+
   // ---------- views ----------
-  const tile = (label, value, sub = '', cls = '') => `<div class="stat${cls ? ' ' + cls : ''}"><span class="stat-label">${label}</span><span class="stat-value">${value}</span><span class="stat-sub">${sub}</span></div>`;
+  const tile =(label, value, sub = '', cls = '') => `<div class="stat${cls ? ' ' + cls : ''}"><span class="stat-label">${label}</span><span class="stat-value">${value}</span><span class="stat-sub">${sub}</span></div>`;
   const dotName = (src) => `<span class="gm-src"><i style="background:${P[src].color}"></i>${P[src].name}</span>`;
   const sinceNote = (R) => (R.start < SINCE ? `<div class="banner">${icon('info')}<div>Play counts start on <b>${CL.fmtDate(SINCE)}</b>, the day VOLTARC's Play buttons began reporting which platform each game is from. Days before that show 0.</div></div>` : '');
 
   async function viewOverview(R, alive) {
-    await Promise.all([loadDays(R.prevStart, R.end), loadRevenue()]);
+    const [, , st] = await Promise.all([loadDays(R.prevStart, R.end), loadRevenue(), loadStats()]);
     if (!alive()) return;
+    const ng = st.error ? null : newGames(st, R.start, R.end);
     const c = plays(R.start, R.end), p = plays(R.prevStart, R.prevEnd);
     const rc = revenue(R.start, R.end), rp = revenue(R.prevStart, R.prevEnd);
     const totalPlays = c.pg + c.gm, totalRev = rc.pg + rc.gm;
@@ -99,6 +123,7 @@
         <div class="card-head"><h2>${dotName(src)}</h2>${best === src ? '<span class="pill good">Earns more per play</span>' : ''}</div>
         <div class="gm-big"><span class="gm-big-v">${hasRev ? usd(k[src]) : '–'}</span><span class="gm-big-l">per 1,000 plays</span></div>
         <dl class="gm-dl">
+          <div><dt>Games on VOLTARC</dt><dd>${st.error ? '–' : num(src === 'pg' ? st.playgama : st.gamemonetize)}${ng && ng[src] ? ` <span class="muted">· +${num(ng[src])} new</span>` : ''}</dd></div>
           <div><dt>Plays</dt><dd>${num(c[src])} <span class="muted">· ${share}% of all</span></dd></div>
           <div><dt>Revenue</dt><dd>${usd(rc[src])}</dd></div>
           <div><dt>vs previous period</dt><dd>${deltaHtml(c[src], p[src])}</dd></div>
@@ -114,6 +139,14 @@
           ${tile('Per 1,000 plays', hasRev && totalPlays ? usd(per1k(totalRev, totalPlays)) : '–', 'both platforms together')}
           ${tile('Better platform', best ? P[best].name : '–', best ? `${usd(k[best])} vs ${usd(k[best === 'pg' ? 'gm' : 'pg'])} per 1,000 plays` : 'needs plays and revenue on both', best ? 'good' : '')}
         </div>
+        ${st.error
+          ? `<div class="banner">${icon('info')}<div>Game counts come from <code>${esc(STATS_URL)}</code>, which is not live yet (${esc(st.error)}). They show up after the next VOLTARC deploy.</div></div>`
+          : `<div class="stat-grid">
+          ${tile('Games on VOLTARC', num(st.total), `updated ${esc(new Date(st.updated).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))} IST`)}
+          ${tile(dotName('pg'), num(st.playgama), ng.pg ? `+${num(ng.pg)} new in this range` : 'no new games in this range', ng.pg ? 'good' : '')}
+          ${tile(dotName('gm'), num(st.gamemonetize), ng.gm ? `+${num(ng.gm)} new in this range` : 'no new games in this range', ng.gm ? 'good' : '')}
+          ${tile('New games', num(ng.pg + ng.gm), `${ng.removed ? `${num(ng.removed)} removed · ` : ''}<a href="${CL.link({ src: 'gm', tab: 'new' })}">see the list →</a>`)}
+        </div>`}
         <div class="grid2">${cmp('pg')}${cmp('gm')}</div>`);
 
     const pts = [];
@@ -146,6 +179,34 @@
       { key: 'src', label: 'Platform', html: (r) => dotName(r.src) },
       { key: 'plays', label: 'Plays', num: true, fmt: num, bar: true },
     ], c.games, { sort: 'plays', search: 'Search games', pageSize: 50 });
+  }
+
+  async function viewNew(R, alive) {
+    const st = await loadStats();
+    if (!alive()) return;
+    if (st.error) {
+      paint(pageHead(EYEBROW, 'New games', '') + `<div class="banner">${icon('info')}<div>Game counts come from <code>${esc(STATS_URL)}</code>, which is not live yet (${esc(st.error)}). They show up after the next VOLTARC deploy.</div></div>`);
+      return;
+    }
+    const ng = newGames(st, R.start, R.end);
+    const per = {};
+    for (const g of ng.list) per[g.date] = (per[g.date] || 0) + 1;
+    paint(pageHead(EYEBROW, 'New games', `${esc(rangeText(R))} · ${num(ng.pg)} Playgama + ${num(ng.gm)} GameMonetize added${ng.removed ? ` · ${num(ng.removed)} removed` : ''} · now ${num(st.playgama)} + ${num(st.gamemonetize)} = ${num(st.total)} games`)
+      + `<div class="stat-grid">
+          ${tile(dotName('pg'), num(st.playgama), ng.pg ? `+${num(ng.pg)} new in this range` : 'no new games in this range', ng.pg ? 'good' : '')}
+          ${tile(dotName('gm'), num(st.gamemonetize), ng.gm ? `+${num(ng.gm)} new in this range` : 'no new games in this range', ng.gm ? 'good' : '')}
+          ${tile('Removed', num(ng.removed), 'taken out of the catalog upstream')}
+        </div>
+        <section class="card"><div class="card-head"><h2>Games added per day</h2></div><div class="chart cols-chart"></div><p class="note">Playgama's catalog syncs every day at 16:30 IST. GameMonetize is fixed at ${num(st.gamemonetize)} games for the test, so it grows only when the limit is raised.</p></section>
+        <section class="card"><div class="card-head"><h2>Added games</h2></div><div class="tbl"></div></section>`);
+    const items = [];
+    eachDay(R.start, R.end, (d, dt) => items.push({ label: dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), tip: CL.fmtDate(d), value: per[d] || 0 }));
+    CL.columns($('.cols-chart', app), items, (v) => `${num(v)} game${v === 1 ? '' : 's'} added`);
+    table($('.tbl', app), [
+      { key: 'date', label: 'Added', html: (r) => esc(CL.fmtDate(r.date)) },
+      { key: 't', label: 'Game', html: (r) => `<a href="https://${HOST}/game/${encodeURIComponent(r.s)}/" target="_blank" rel="noopener">${esc(r.t)}</a>` },
+      { key: 'src', label: 'Platform', html: (r) => dotName(r.src) },
+    ], ng.list, { sort: 'date', search: 'Search games', pageSize: 50 });
   }
 
   async function viewEntry(alive) {
@@ -220,6 +281,7 @@
     try {
       if (tab === 'entry') await viewEntry(alive);
       else if (tab === 'top') await viewTop(R, alive);
+      else if (tab === 'new') await viewNew(R, alive);
       else await viewOverview(R, alive);
     } catch (e) {
       if (!alive()) return;
@@ -229,5 +291,5 @@
     }
   }
 
-  window.GAMES = { route, clear: () => { dayCache.clear(); revCache = null; }, stop: () => {} };
+  window.GAMES = { route, clear: () => { dayCache.clear(); revCache = null; statsCache = null; }, stop: () => {} };
 })();
