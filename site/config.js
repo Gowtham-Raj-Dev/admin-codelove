@@ -73,6 +73,9 @@ window.ADMIN_CONFIG = {
   mailApi: 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveSendMail',
   // Auto welcome mail on a new sign-up (codeloveWelcome, youtube-for-me/functions/src/codelove/welcome.ts; t.js calls it).
   welcomeApi: 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveWelcome',
+  // Tools: pages a browser can't read (CORS) and other websites' link status go through this proxy
+  // (codeloveFetch, youtube-for-me/functions/src/codelove/fetch.ts), signed in as the owner.
+  fetchProxy: 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveFetch',
 
   // {link} in a mail for a source that is not a *.codelove.in host (hosts link to themselves).
   sourceLinks: {

@@ -143,14 +143,20 @@
   async function statusOf(url, external) {
     if (!statusCache.has(url)) statusCache.set(url, (async () => {
       if (external) {
-        // other websites block reading the answer (CORS); an opaque reply still proves the server exists
+        // other websites block reading the answer (CORS): the codeloveFetch proxy gets the real status (404 etc.)
+        const p = CL.viaProxy ? await CL.viaProxy(url, 'head') : null;
+        if (p && p.status) return p.status;
+        // no proxy: an opaque reply still proves the server exists
         try { await fetch(url, { mode: 'no-cors', cache: 'no-store' }); return 'ok?'; } catch { return 'dead'; }
       }
       try {
         let r = await fetch(url, { method: 'HEAD', cache: 'no-store' });
         if (r.status === 405 || r.status === 403) r = await fetch(url, { cache: 'no-store' });
         return r.status;
-      } catch { return 0; }
+      } catch {
+        const p = CL.viaProxy ? await CL.viaProxy(url, 'head') : null;
+        return p && p.status ? p.status : 0;
+      }
     })());
     return statusCache.get(url);
   }

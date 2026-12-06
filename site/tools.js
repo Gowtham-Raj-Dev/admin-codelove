@@ -26,9 +26,25 @@
       const text = await r.text();
       return { ok: r.ok, status: r.status, ms: Math.round(performance.now() - t0), size: new Blob([text]).size, text, url: r.url || url };
     } catch (e) {
+      // the site does not allow reading it from the browser (CORS): ask the codeloveFetch proxy instead
+      const p = e.name !== 'AbortError' ? await viaProxy(url) : null;
+      if (p) return p;
       return { ok: false, status: 0, ms: Math.round(performance.now() - t0), size: 0, text: '', url, blocked: e.name !== 'AbortError', timeout: e.name === 'AbortError' };
     } finally { clearTimeout(t); }
   }
+  /** Page through the codeloveFetch Cloud Function (config fetchProxy), signed in as the owner. null if not possible. */
+  async function viaProxy(url, mode = 'get') {
+    const P = CFG.fetchProxy, user = window.firebase && firebase.apps && firebase.apps.length && firebase.auth().currentUser;
+    if (!P || !user) return null;
+    try {
+      const r = await fetch(`${P}?m=${mode}&u=${encodeURIComponent(url)}`, { cache: 'no-store', headers: { Authorization: `Bearer ${await user.getIdToken()}` } });
+      if (!r.ok) return null;
+      const j = await r.json();
+      if (!j || (!j.status && !j.text)) return null;
+      return { ok: j.ok, status: j.status, ms: j.ms, size: j.size, text: j.text || '', url: j.url || url, proxied: true };
+    } catch { return null; }
+  }
+  CL.viaProxy = viaProxy;
 
   /** grab() plus the page's own small loader scripts (e.g. JavaPlay's /assets/site-tags.js, which adds t.js, GA and
    *  AdSense by JavaScript), so tags loaded that way are found too. Next.js chunks (/_next/) are skipped: too big. */
