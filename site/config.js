@@ -41,6 +41,7 @@ window.ADMIN_CONFIG = {
     'voltarc.codelove.in',
     'iloveconvert.codelove.in',
     'minisites.codelove.in',
+    'noiseremover.codelove.in',
   ],
 
   // Sites that run without AdSense on purpose. The AdSense "Sites & approval" table shows "Off" (grey) for them
@@ -85,6 +86,7 @@ window.ADMIN_CONFIG = {
     'voltarc.codelove.in': 'VOLTARC (Cloud Arcade)',
     'iloveconvert.codelove.in': 'ILoveConvert',
     'minisites.codelove.in': 'Minisites',
+    'noiseremover.codelove.in': 'Noise Remover',
   },
 
   // Reports → "Copy for AI": where each site's source code lives (folder under repoRoot).
@@ -108,6 +110,7 @@ window.ADMIN_CONFIG = {
     'voltarc.codelove.in': 'playgama.codelove',
     'iloveconvert.codelove.in': 'i-love-convert',
     'minisites.codelove.in': 'minisites-codelove',
+    'noiseremover.codelove.in': 'noise-remover',
   },
 
   // Google Search → "Not showing": searches each site should show up for. Edit freely.
