@@ -271,7 +271,8 @@
     verifyHuman();
     var el = e.target && e.target.closest && e.target.closest('a,button,[role=button],input[type=submit],input[type=button],summary,select,label');
     if (!el) return;
-    var label = (el.getAttribute('aria-label') || el.innerText || el.value || el.title || el.getAttribute('alt') || '').replace(/\s+/g, ' ').trim().slice(0, 50);
+    // data-cl lets a site give a button a fixed label for the dashboard (e.g. VOLTARC's "Play · gm" per game source).
+    var label = (el.getAttribute('data-cl') || el.getAttribute('aria-label') || el.innerText || el.value || el.title || el.getAttribute('alt') || '').replace(/\s+/g, ' ').trim().slice(0, 50);
     if (!label) { var img = el.querySelector && el.querySelector('img[alt]'); label = img ? img.alt.slice(0, 50) : el.tagName.toLowerCase(); }
     if (el.tagName === 'A' && el.href) {
       try { var u = new URL(el.href); if (u.hostname && u.hostname.replace(/^www\./, '') !== host) label += ' → ' + u.hostname.replace(/^www\./, ''); } catch (err) { }

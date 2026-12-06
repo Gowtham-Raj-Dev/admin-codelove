@@ -63,6 +63,15 @@ service cloud.firestore {
       allow create, update: if isOwner() && id.matches('^e_[a-z0-9_]{1,140}$')
         && request.resource.data.keys().hasOnly(['e', 'at', 's', 'n']);
     }
+    // Game revenue typed in from the Playgama and GameMonetize dashboards (neither has an API). Owner only.
+    //   gr/{YYYY-MM-DD} = { pg: USD, gm: USD, at }
+    match /gr/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
+        && request.resource.data.keys().hasOnly(['pg', 'gm', 'at'])
+        && (!('pg' in request.resource.data) || (request.resource.data.pg is number && request.resource.data.pg >= 0 && request.resource.data.pg < 100000))
+        && (!('gm' in request.resource.data) || (request.resource.data.gm is number && request.resource.data.gm >= 0 && request.resource.data.gm < 100000));
+    }
     // mt/{host_with_underscores} = welcome mail per site { on, s: subject, b: body, n: site name, l: link, at }.
     // Anyone may read one (the codeloveWelcome function reads it; it holds no private data); only the owner writes.
     match /mt/{id} {

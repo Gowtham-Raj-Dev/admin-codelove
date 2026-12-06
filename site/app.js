@@ -23,6 +23,7 @@
     { src: 'ga', tabLabel: 'Google Analytics', title: 'Google Analytics', ic: 'bars', items: [['overview', 'Overview', 'overview'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live']] },
     { src: 'gsc', tabLabel: 'Google Search', title: 'Google Search', ic: 'search', items: [['overview', 'Keywords', 'key'], ['pages', 'Pages', 'pages'], ['index', 'Index status', 'task'], ['missing', 'Not showing', 'eyeoff']] },
     { src: 'ads', tabLabel: 'AdSense', title: 'AdSense', ic: 'coin', items: [['overview', 'Overview', 'overview'], ['sites', 'Sites & approval', 'verified'], ['setup', 'Setup', 'setup']] },
+    { src: 'gm', tabLabel: 'Games', title: 'Game Revenue', ic: 'game', items: [['overview', 'Overview', 'overview'], ['top', 'Most played', 'trend'], ['entry', 'Enter revenue', 'coin']] },
     { src: 'tools', tabLabel: 'Tools', title: 'Tools', ic: 'tool', items: [['overview', 'Site health', 'health'], ['uptime', 'Uptime', 'uptime'], ['checker', 'Page checker', 'fact'], ['broken', 'Broken links', 'linkoff'], ['ranks', 'Rank tracker', 'trend'], ['speed', 'PageSpeed', 'gauge'], ['utm', 'UTM link builder', 'addlink'], ['links', 'Quick links', 'bookmarks']] },
   ];
   // Sections and tools that have a real product logo use it instead of a generic icon.
@@ -30,8 +31,8 @@
   const itemIcon = (src, tab, ic) => (src === 'tools' && tab === 'speed' ? CL.logo('speed', 'item-logo') : '') || icon(ic);
   // Last sub-page opened in each section, so going back to a tab returns to where you were.
   const lastTab = {};
-  const BASE = { own: '#', ga: '#/ga', gsc: '#/search', rep: '#/reports', ads: '#/adsense', tools: '#/tools', comm: '#/community', usr: '#/users' };
-  const SECTION = { own: () => OWN, ga: () => GA, gsc: () => GSC, rep: () => REP, ads: () => ADS, tools: () => TOOLS, comm: () => COMM, usr: () => USERS };
+  const BASE = { own: '#', ga: '#/ga', gsc: '#/search', rep: '#/reports', ads: '#/adsense', tools: '#/tools', comm: '#/community', usr: '#/users', gm: '#/games' };
+  const SECTION = { own: () => OWN, ga: () => GA, gsc: () => GSC, rep: () => REP, ads: () => ADS, tools: () => TOOLS, comm: () => COMM, usr: () => USERS, gm: () => GAMES };
 
   function parse() {
     const raw = (location.hash || '#/').slice(1) || '/';
@@ -39,7 +40,7 @@
     let path = qi >= 0 ? raw.slice(0, qi) : raw;
     const params = new URLSearchParams(qi >= 0 ? raw.slice(qi + 1) : '');
     let src = 'own';
-    for (const [s, pre] of [['ga', '/ga'], ['gsc', '/search'], ['rep', '/reports'], ['ads', '/adsense'], ['tools', '/tools'], ['comm', '/community'], ['usr', '/users']]) if (path === pre || path.startsWith(pre + '/')) { src = s; path = path.slice(pre.length) || '/'; }
+    for (const [s, pre] of [['ga', '/ga'], ['gsc', '/search'], ['rep', '/reports'], ['ads', '/adsense'], ['tools', '/tools'], ['comm', '/community'], ['usr', '/users'], ['gm', '/games']]) if (path === pre || path.startsWith(pre + '/')) { src = s; path = path.slice(pre.length) || '/'; }
     let site = params.get('site') || null, tab = 'overview';
     if (path.startsWith('/site/')) site = decodeURIComponent(path.slice(6));
     else if (path.startsWith('/pages')) tab = 'pages';
@@ -55,6 +56,7 @@
     else if (src === 'tools') { for (const t of ['checker', 'speed', 'utm', 'links', 'broken', 'uptime', 'ranks']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'rep') { for (const t of ['daily', 'history', 'view', 'compare']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'usr') { for (const t of ['emails', 'regular', 'searches']) if (path.startsWith('/' + t)) tab = t; }
+    else if (src === 'gm') { for (const t of ['top', 'entry']) if (path.startsWith('/' + t)) tab = t; }
     if (site) site = site.toLowerCase().replace(/[^a-z0-9.-]/g, '') || null;
     return { src, tab, site, params };
   }
@@ -71,7 +73,7 @@
   // connection dot per data source: on = ready, warn = Google token expired (one click to reconnect), off = not connected
   function srcState(src) {
     if (src === 'rep' || src === 'tools') return null;
-    if (src === 'own' || src === 'comm' || src === 'usr') return OWN.user() ? ['on', 'Signed in'] : ['off', 'Signed out'];
+    if (src === 'own' || src === 'comm' || src === 'usr' || src === 'gm') return OWN.user() ? ['on', 'Signed in'] : ['off', 'Signed out'];
     const sc = src === 'ga' ? CL.GA_SCOPE : src === 'ads' ? CL.ADS_SCOPE : CL.GSC_SCOPE;
     return CL.gAuth.has(sc) ? ['on', 'Connected'] : CL.gAuth.known(sc) ? ['warn', 'Needs reconnect'] : ['off', 'Not connected'];
   }
@@ -79,9 +81,9 @@
   // Sidebar, two parts: a slim dark rail with one icon per section (short label under it), and a panel with the
   // current section's title, connection state and its pages. Clicking a rail icon goes to that section
   // (the page you last had open there).
-  const SEC_COLOR = { rep: '#6366f1', comm: '#8b5cf6', own: '#ec4899', ga: '#f59e0b', gsc: '#22c55e', ads: '#3b82f6', tools: '#14b8a6', usr: '#0ea5e9' };
-  const SHORT = { rep: 'Home', comm: 'Inbox', usr: 'Users', own: 'Analytics', ga: 'GA4', gsc: 'Search', ads: 'AdSense', tools: 'Tools' };
-  const SEC_INFO = { rep: 'Every site at a glance', comm: 'Messages from your sites', usr: 'People who signed in', own: 'Our own visitor tracker', ga: 'Google Analytics 4', gsc: 'Search Console', ads: 'Earnings & approval', tools: 'Checks & helpers' };
+  const SEC_COLOR = { rep: '#6366f1', comm: '#8b5cf6', own: '#ec4899', ga: '#f59e0b', gsc: '#22c55e', ads: '#3b82f6', tools: '#14b8a6', usr: '#0ea5e9', gm: '#ef4444' };
+  const SHORT = { rep: 'Home', comm: 'Inbox', usr: 'Users', own: 'Analytics', ga: 'GA4', gsc: 'Search', ads: 'AdSense', tools: 'Tools', gm: 'Games' };
+  const SEC_INFO = { rep: 'Every site at a glance', comm: 'Messages from your sites', usr: 'People who signed in', own: 'Our own visitor tracker', ga: 'Google Analytics 4', gsc: 'Search Console', ads: 'Earnings & approval', tools: 'Checks & helpers', gm: 'VOLTARC plays & earnings' };
   function renderNav() {
     const g = NAV.find((x) => x.src === state.src) || NAV[0];
     const st = srcState(g.src);
@@ -126,10 +128,11 @@
     const adsOther = state.src === 'ads' && state.tab !== 'overview';
     const tools = state.src === 'tools', toolsNoSite = tools && !['overview', 'speed', 'checker', 'broken', 'ranks'].includes(state.tab);
     const commSites = state.src === 'comm' && state.tab === 'sites';
-    rb.disabled = state.tab === 'live' || state.tab === 'tracker' || repOther || adsOther || state.src === 'comm' || (tools && state.tab !== 'ranks');
+    const gmEntry = state.src === 'gm' && state.tab === 'entry';
+    rb.disabled = state.tab === 'live' || state.tab === 'tracker' || repOther || adsOther || gmEntry || state.src === 'comm' || (tools && state.tab !== 'ranks');
     rb.title = rb.disabled ? (repOther ? 'Saved reports keep the range they were made with' : 'This page is not date based') : '';
     sb.innerHTML = `${state.site ? favicon(state.site) : icon('globe')}<span class="dd-text"><b>${esc(state.site || 'All sites')}</b></span>${icon('chev')}`;
-    sb.disabled = state.tab === 'tracker' || repOther || adsOther || toolsNoSite || commSites;
+    sb.disabled = state.tab === 'tracker' || repOther || adsOther || toolsNoSite || commSites || state.src === 'gm';
     $('#refresh').innerHTML = icon('refresh');
   }
 
@@ -188,7 +191,7 @@
   $('#refresh').addEventListener('click', () => {
     const b = $('#refresh');
     b.classList.add('spin'); setTimeout(() => b.classList.remove('spin'), 700);
-    OWN.clear(); GA.clear(); GSC.clear(); REP.clear(); ADS.clear(); TOOLS.clear(); COMM.clear(); USERS.clear(); route();
+    OWN.clear(); GA.clear(); GSC.clear(); REP.clear(); ADS.clear(); TOOLS.clear(); COMM.clear(); USERS.clear(); GAMES.clear(); route();
   });
 
   // ---------- account + theme ----------
@@ -248,7 +251,7 @@
   document.addEventListener('pointerdown', () => {
     const G = CL.gAuth;
     if (renewing || G.token() || !(G.known(CL.GA_SCOPE) || G.known(CL.GSC_SCOPE))) return;
-    if (state.src === 'own' || state.src === 'comm') return; // CodeLove Analytics & Community don't use Google OAuth token
+    if (state.src === 'own' || state.src === 'comm' || state.src === 'gm') return; // CodeLove Analytics & Community don't use Google OAuth token
     renewing = true;
     G.renew(true).then(() => { if (state.src !== 'own' && state.src !== 'comm') route(); }, () => {}).finally(() => { renewing = false; });
   }, true);
@@ -277,6 +280,6 @@
 
   OWN.init();
   TOOLS2.startUptime(); // background uptime checks + red alert on every page when a site is down
-  OWN.onAuth(() => { renderAccount(); renderNav(); OWN.updateBadge(); COMM.watch(); COMM.updateBadge(); if (state.src === 'own' || state.src === 'comm' || state.src === 'usr') route(); });
+  OWN.onAuth(() => { renderAccount(); renderNav(); OWN.updateBadge(); COMM.watch(); COMM.updateBadge(); if (state.src === 'own' || state.src === 'comm' || state.src === 'usr' || state.src === 'gm') route(); });
   route();
 })();

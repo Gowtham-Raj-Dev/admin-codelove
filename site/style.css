@@ -1339,3 +1339,30 @@ span.chk-fix { font-size: 12.5px; color: var(--ink-2); }
 .wm-switch input:checked { background: var(--accent); }
 .wm-switch input:checked::after { transform: translateX(16px); }
 .wm-body { margin-top: 12px; }
+
+/* ---------- Game revenue (games.js) ---------- */
+.gm-src { display: inline-flex; align-items: center; gap: 7px; }
+.gm-src i { width: 9px; height: 9px; border-radius: 50%; flex: none; }
+.gm-card { position: relative; overflow: hidden; }
+.gm-card::before { content: ''; position: absolute; inset: 0 0 auto 0; height: 3px; background: var(--pc); }
+.gm-card.gm-best { box-shadow: 0 0 0 1px color-mix(in srgb, var(--pc) 45%, transparent), var(--shadow-sm); }
+.gm-big { display: flex; align-items: baseline; gap: 8px; margin: 4px 0 14px; }
+.gm-big-v { font-size: 34px; font-weight: 700; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.gm-big-l { color: var(--muted); font-size: 13px; }
+.gm-dl { display: grid; gap: 0; margin: 0 0 12px; }
+.gm-dl > div { display: flex; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border); font-size: 14px; }
+.gm-dl dt { color: var(--muted); }
+.gm-dl dd { margin: 0; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+.pill { display: inline-flex; align-items: center; padding: 3px 9px; border-radius: 999px; font-size: 12px; font-weight: 600; background: var(--surface-2); color: var(--ink-2); }
+.pill.good { background: var(--up-soft); color: var(--up); }
+.gm-form { display: grid; gap: 14px; }
+.gm-form label { display: grid; gap: 6px; font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.gm-form input[type=number] { width: 100%; padding: 9px 12px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--ink); font: inherit; font-size: 15px; font-variant-numeric: tabular-nums; }
+.gm-form input[type=number]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
+.gm-form input[type=date] { width: 100%; }
+.gm-form-foot { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.gm-steps { margin: 0; padding-left: 20px; display: grid; gap: 10px; font-size: 14px; line-height: 1.5; color: var(--ink-2); }
+.gm-steps a { display: inline-flex; align-items: center; gap: 3px; color: var(--link); }
+.gm-steps a svg { width: 14px; height: 14px; }.gm-lab { display: flex; align-items: center; gap: 8px; }
+.gm-card .link-btn { display: inline-flex; align-items: center; gap: 6px; }
+.gm-card .link-btn svg { width: 15px; height: 15px; }
