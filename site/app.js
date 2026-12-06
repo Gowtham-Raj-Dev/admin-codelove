@@ -76,40 +76,38 @@
     return CL.gAuth.has(sc) ? ['on', 'Connected'] : CL.gAuth.known(sc) ? ['warn', 'Needs reconnect'] : ['off', 'Not connected'];
   }
   const dot = (src) => { const s = srcState(src); return s ? `<span class="nav-dot ${s[0]}" title="${esc(s[1])}"></span>` : ''; };
-  // Sidebar: every section as an accordion group, only one open at a time (the current section opens by itself).
-  let openSrc = null;
-  const ACC_COLOR = { rep: '#7c7cf5', comm: '#8b5cf6', own: '#ec5f9e', ga: '#f2a33a', gsc: '#2fbf71', ads: '#3d8bfd', tools: '#14b8a6', usr: '#0ea5e9' };
+  // Sidebar, two parts: a slim dark rail with one icon per section (short label under it), and a panel with the
+  // current section's title, connection state and its pages. Clicking a rail icon goes to that section
+  // (the page you last had open there).
+  const SEC_COLOR = { rep: '#6366f1', comm: '#8b5cf6', own: '#ec4899', ga: '#f59e0b', gsc: '#22c55e', ads: '#3b82f6', tools: '#14b8a6', usr: '#0ea5e9' };
+  const SHORT = { rep: 'Home', comm: 'Inbox', usr: 'Users', own: 'Analytics', ga: 'GA4', gsc: 'Search', ads: 'AdSense', tools: 'Tools' };
+  const SEC_INFO = { rep: 'Every site at a glance', comm: 'Messages from your sites', usr: 'People who signed in', own: 'Our own visitor tracker', ga: 'Google Analytics 4', gsc: 'Search Console', ads: 'Earnings & approval', tools: 'Checks & helpers' };
   function renderNav() {
-    if (openSrc === null) openSrc = state.src;
-    $('#nav').innerHTML = NAV.map((g) => {
-      const open = openSrc === g.src, cur = state.src === g.src;
-      const st = srcState(g.src);
-      const sub = st ? `<span class="acc-sub"><span class="nav-dot ${st[0]}"></span>${esc(st[1])}</span>` : `<span class="acc-sub">${g.items.length} ${g.src === 'tools' ? 'tools' : 'pages'}</span>`;
-      return `<div class="nav-group acc${open ? ' open' : ''}${cur ? ' cur' : ''}" data-src="${g.src}" style="--c:${ACC_COLOR[g.src]}">
-        <button type="button" class="acc-head" aria-expanded="${open}" aria-controls="acc-${g.src}"><span class="acc-ic${CL.logo(g.src) ? ' has-logo' : ''}">${groupIcon(g)}</span><span class="acc-title"><span class="acc-name">${esc(g.title)}</span>${sub}</span>${icon('chev', 'acc-chev')}</button>
-        <div class="acc-body" id="acc-${g.src}"><div class="acc-inner">${g.items.map(([tab, label, ic]) => {
-          const on = cur && (state.tab === tab || (tab === 'history' && (state.tab === 'view' || state.tab === 'compare')));
-          const badge = g.src === 'own' && tab === 'live'
-            ? '<span class="nav-count" data-live-count hidden></span>'
-            : g.src === 'comm' && tab === 'overview'
-              ? '<span class="nav-count" data-comm-open hidden></span>'
-              : '';
-          return `<a href="${link({ src: g.src, tab, site: tab === 'tracker' ? null : state.site })}" class="nav-item${on ? ' on' : ''}"${on ? ' aria-current="page"' : ''}${open ? '' : ' tabindex="-1"'}>${itemIcon(g.src, tab, ic)}<span>${label}</span>${badge}</a>`;
-        }).join('')}</div></div></div>`;
+    const g = NAV.find((x) => x.src === state.src) || NAV[0];
+    const st = srcState(g.src);
+    const rail = NAV.map((x) => {
+      const cur = x.src === g.src, s = srcState(x.src);
+      const badge = x.src === 'comm' ? '<span class="rail-badge" data-comm-open hidden></span>' : x.src === 'own' ? '<span class="rail-badge live" data-live-count hidden></span>' : '';
+      return `<a href="${link({ src: x.src, tab: lastTab[x.src] && lastTab[x.src] !== 'view' && lastTab[x.src] !== 'compare' ? lastTab[x.src] : 'overview', site: state.site })}" class="rail-item${cur ? ' on' : ''}" style="--c:${SEC_COLOR[x.src]}" title="${esc(x.title)}${s ? ' · ' + esc(s[1]) : ''}"${cur ? ' aria-current="true"' : ''}>
+        <span class="rail-ic${CL.logo(x.src) ? ' has-logo' : ''}">${groupIcon(x)}${s && s[0] !== 'on' ? `<i class="rail-dot ${s[0]}"></i>` : ''}</span><span class="rail-label">${SHORT[x.src]}</span>${badge}</a>`;
     }).join('');
+    const items = g.items.map(([tab, label, ic]) => {
+      const on = state.tab === tab || (tab === 'history' && (state.tab === 'view' || state.tab === 'compare'));
+      const badge = g.src === 'own' && tab === 'live'
+        ? '<span class="nav-count" data-live-count hidden></span>'
+        : g.src === 'comm' && tab === 'overview'
+          ? '<span class="nav-count" data-comm-open hidden></span>'
+          : '';
+      return `<a href="${link({ src: g.src, tab, site: tab === 'tracker' ? null : state.site })}" class="nav-item${on ? ' on' : ''}"${on ? ' aria-current="page"' : ''}>${itemIcon(g.src, tab, ic)}<span>${label}</span>${badge}</a>`;
+    }).join('');
+    $('#nav').innerHTML = `<div class="rail" role="navigation" aria-label="Sections">${rail}</div>
+      <div class="panel" style="--c:${SEC_COLOR[g.src]}">
+        <div class="panel-head"><span class="panel-ic${CL.logo(g.src) ? ' has-logo' : ''}">${groupIcon(g)}</span><div class="panel-t"><b>${esc(g.title)}</b><span>${st ? `<i class="nav-dot ${st[0]}"></i>${esc(st[1])}` : esc(SEC_INFO[g.src] || '')}</span></div></div>
+        <div class="panel-label">${g.src === 'tools' ? 'Tools' : 'Pages'}</div>
+        <nav class="panel-list" aria-label="${esc(g.title)} pages">${items}</nav>
+        ${state.site ? `<div class="panel-site"><span class="panel-label">Showing</span><a href="${link({ src: g.src, tab: state.tab === 'view' || state.tab === 'compare' ? 'overview' : state.tab, site: null })}" class="panel-site-chip" title="Show all sites">${favicon(state.site)}<span>${esc(siteName(state.site))}</span>${icon('x')}</a></div>` : ''}
+      </div>`;
   }
-  $('#nav').addEventListener('click', (e) => {
-    const h = e.target.closest('.acc-head');
-    if (!h) return;
-    const src = h.parentElement.dataset.src;
-    openSrc = openSrc === src ? '' : src; // open this one, close the others (click again to close it)
-    $$('#nav .acc').forEach((g) => {
-      const open = g.dataset.src === openSrc;
-      g.classList.toggle('open', open);
-      $('.acc-head', g).setAttribute('aria-expanded', String(open));
-      g.querySelectorAll('.nav-item').forEach((a) => (open ? a.removeAttribute('tabindex') : a.setAttribute('tabindex', '-1')));
-    });
-  });
   const openNav = (open) => document.body.classList.toggle('nav-open', open);
   $('#menuBtn').innerHTML = icon('menu');
   $('#sideClose').innerHTML = icon('x');
@@ -266,7 +264,6 @@
     const prev = state;
     state = parse();
     lastTab[state.src] = state.tab;
-    openSrc = state.src; // the current section's group is always the open one after a page change
     if (prev.src !== state.src) delete $('#app').dataset.filled; // don't dim one section's page while the other loads
     document.body.dataset.src = state.src;
     renderNav(); renderFilters(); renderAccount();
