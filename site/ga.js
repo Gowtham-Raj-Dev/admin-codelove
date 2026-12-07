@@ -36,12 +36,15 @@
   const realtime = (prop, body) => api(`${DATA_API}/${prop}:runRealtimeReport`, body).then(rows);
 
   let props = null;
+  // properties that aren't mine (config gaHidden): never listed, so they don't show anywhere in the GA view
+  const GA_HIDDEN = (CFG.gaHidden || []).map((w) => String(w).toLowerCase()).filter(Boolean);
+  const hiddenProp = (...names) => names.some((n) => { n = String(n || '').toLowerCase(); return GA_HIDDEN.some((w) => n.includes(w)); });
   async function listProperties() {
     if (props) return props;
     const out = []; let pageToken = '';
     do {
       const j = await api(`${ADMIN_API}/accountSummaries?pageSize=200${pageToken ? '&pageToken=' + pageToken : ''}`);
-      for (const a of j.accountSummaries || []) for (const p of a.propertySummaries || []) out.push({ id: p.property, name: p.displayName, account: a.displayName });
+      for (const a of j.accountSummaries || []) for (const p of a.propertySummaries || []) if (!hiddenProp(p.displayName, a.displayName)) out.push({ id: p.property, name: p.displayName, account: a.displayName });
       pageToken = j.nextPageToken || '';
     } while (pageToken);
     return (props = out);

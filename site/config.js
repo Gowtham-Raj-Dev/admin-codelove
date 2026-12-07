@@ -19,6 +19,9 @@ window.ADMIN_CONFIG = {
   clientId: '781001965138-9crgq57sfveht5kdt5frcieu4ear77l9.apps.googleusercontent.com',
   // Hostnames ending with any of these count as "my sites" in the GA view.
   siteSuffixes: ['codelove.in'],
+  // GA properties that are not mine (client/office work on the same Google login): hidden everywhere in the GA view.
+  // Matched against the property name and the account name, case ignored. A plain word matches anywhere in the name.
+  gaHidden: ['zrubix', 'salemgopi-c3504', 'vesta-tiles', 'nextrubix-zems'],
 
   // Every site with the tracker. CodeLove Analytics shows a card for each one, even with 0 visitors.
   // Any other *.codelove.in host that sends data shows up too.
