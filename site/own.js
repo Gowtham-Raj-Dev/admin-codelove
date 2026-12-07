@@ -418,7 +418,7 @@
       <section class="card health"><div class="card-head"><h2>Sites sending data · last 7 days</h2><span class="note">${esc(fmtDate(start))} – ${esc(fmtDate(end))}</span></div><div class="tbl"></div></section>`);
     table($('.health .tbl', app), [
       { key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}${siteLink(r.host)}</span>` },
-      { key: 'last', label: 'Status', html: (r) => (r.last ? `<span class="status on">Receiving</span>` : '<span class="status">No data yet</span>') },
+      { key: 'last', label: 'Status', html: (r) => (r.last ? `<span class="status on">Receiving</span>` : '<span class="status" title="No human visit counted in the last 7 days. t.js only counts a visit after a scroll, click, key, mouse move or 4.5 s of focus, so bots are not counted.">No visits in 7 days</span>') },
       { key: 'last2', label: 'Last data', html: (r) => (r.last ? esc(r.last === end ? 'Today' : fmtDate(r.last)) : '<span class="muted">–</span>') },
       { key: 'users', label: 'Visitors (7d)', num: true, fmt: num },
       { key: 'views', label: 'Views (7d)', num: true, fmt: num, bar: true },
