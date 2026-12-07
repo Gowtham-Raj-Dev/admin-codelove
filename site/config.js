@@ -45,6 +45,8 @@ window.ADMIN_CONFIG = {
     'toolkit.codelove.in',
     'minisites.codelove.in',
     'noiseremover.codelove.in',
+    'audiototext.codelove.in',
+    'audiotranslator.codelove.in',
   ],
 
   // Sites that run without AdSense on purpose. The AdSense "Sites & approval" table shows "Off" (grey) for them
@@ -121,6 +123,8 @@ window.ADMIN_CONFIG = {
     'iloveconvert.codelove.in': 'Toolkit – Free Online Tools', // old host: community posts keep this key
     'minisites.codelove.in': 'Minisites',
     'noiseremover.codelove.in': 'Noise Remover',
+    'audiototext.codelove.in': 'Audio to Text',
+    'audiotranslator.codelove.in': 'Audio Translator',
   },
 
   // Reports → "Copy for AI": where each site's source code lives (folder under repoRoot).
@@ -145,6 +149,8 @@ window.ADMIN_CONFIG = {
     'toolkit.codelove.in': 'i-love-convert',
     'minisites.codelove.in': 'minisites-codelove',
     'noiseremover.codelove.in': 'noise-remover',
+    'audiototext.codelove.in': 'audiototext-codelove',
+    'audiotranslator.codelove.in': 'audiotranslator-codelove',
   },
 
   // Google Search → "Not showing": searches each site should show up for. Edit freely.
@@ -169,6 +175,8 @@ window.ADMIN_CONFIG = {
     'voltarc.codelove.in': ['voltarc', 'free browser games', 'instant play games online', 'free html5 games', '3d webgl browser games', 'play online games no download', 'mobile browser games', 'codelove arcade'],
     'toolkit.codelove.in': ['codelove toolkit', 'toolkit codelove', 'free online converter', 'image converter free', 'pdf tools online', 'json formatter', 'base64 encoder', 'qr code generator', 'codelove tools'],
     'noiseremover.codelove.in': ['noise remover', 'remove background noise from audio', 'ai noise remover', 'free noise remover online', 'voice enhancer', 'remove noise from video', 'audio cutter', 'audio joiner', 'mp3 cutter', 'codelove noise remover'],
+    'audiototext.codelove.in': ['audio to text', 'tamil audio to text', 'video to text', 'tanglish audio to text', 'speech to text online free', 'mp3 to text', 'srt subtitle generator', 'extract audio from video', 'whatsapp voice note to text', 'codelove audio to text'],
+    'audiotranslator.codelove.in': ['audio translator', 'tamil audio to english', 'translate tamil video to english', 'english subtitles for tamil video', 'tamil to english voice', 'hindi audio to english', 'translate voice note to english', 'ai dubbing free', 'codelove audio translator'],
   },
 
   // Google Search → "Index status": pages are read from each site's sitemap.xml + pages Google showed in
