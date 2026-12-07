@@ -70,6 +70,8 @@ window.ADMIN_CONFIG = {
     'voltarc.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-BH4LSNBSZC'] },
     'toolkit.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-DDM0V8K3K2'] },
     'noiseremover.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-XT2WW1PRZE'] },
+    'audiototext.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-PTPQC1WRLG'] },
+    'audiotranslator.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-SYY2JPSHHB'] },
   },
 
   // Users → Emails → Send: mail goes from this Zoho address through the codeloveSendMail Cloud Function
