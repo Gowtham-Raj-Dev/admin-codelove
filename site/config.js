@@ -64,10 +64,10 @@ window.ADMIN_CONFIG = {
     'apps.codelove.in': { ga: ['skip', 'CodeLove Analytics covers this site; the Android apps use AdMob/Firebase instead'] },
     'gowtham.codelove.in': { ga: ['skip', 'personal portfolio; CodeLove Analytics covers it'] },
     'webly.codelove.in': { ga: ['skip', 'CodeLove Analytics & Webly Analytics cover this site'] },
-    'satisfying-video-maker.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-E7XZ96YCVC'] },
-    'voltarc.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-65L0LB1CJT'] },
+    'satisfying-video-maker.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-W5T5Z7CK5S'] },
+    'voltarc.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-BH4LSNBSZC'] },
     'iloveconvert.codelove.in': { ga: ['skip', 'CodeLove Analytics covers this site'] },
-    'noiseremover.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-65L0LB1CJT'] },
+    'noiseremover.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-XT2WW1PRZE'] },
   },
 
   // Users → Emails → Send: mail goes from this Zoho address through the codeloveSendMail Cloud Function
