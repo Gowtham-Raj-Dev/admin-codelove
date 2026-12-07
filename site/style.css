@@ -1319,6 +1319,10 @@ span.chk-fix { font-size: 12.5px; color: var(--ink-2); }
 .em-field input:focus, .em-field textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .em-sent { color: #1a7f37; font-weight: 600; white-space: nowrap; }
 .em-send.ok { color: #1a7f37; border-color: #1a7f37; }
+.em-bounced { color: #cf222e; font-weight: 600; white-space: nowrap; }
+.em-row-btns { display: inline-flex; gap: 6px; white-space: nowrap; }
+.em-bounce { color: var(--muted); }
+.em-bounce:hover { color: #cf222e; border-color: #cf222e; }
 .chips.em-t { align-items: center; margin: 0 0 14px; }
 .em-t-label { font-size: 12.5px; font-weight: 600; color: var(--muted); margin-right: 4px; }
 .em-preview { margin: 4px 0 12px; border: 1px solid var(--border-strong); border-radius: 12px; overflow: hidden; }

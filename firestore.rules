@@ -57,11 +57,11 @@ service cloud.firestore {
     }
 
     // When each person was last mailed from Users → Emails. Owner only.
-    //   ml/{e_<email>} = { e, at, s, n }
+    //   ml/{e_<email>} = { e, at, s, n, b }   b = when the address was marked "bounced" (skipped in group sends)
     match /ml/{id} {
       allow read, delete: if isOwner();
       allow create, update: if isOwner() && id.matches('^e_[a-z0-9_]{1,140}$')
-        && request.resource.data.keys().hasOnly(['e', 'at', 's', 'n']);
+        && request.resource.data.keys().hasOnly(['e', 'at', 's', 'n', 'b']);
     }
     // Game revenue typed in from the Playgama and GameMonetize dashboards (neither has an API). Owner only.
     //   gr/{YYYY-MM-DD} = { pg: USD, gm: USD, at }

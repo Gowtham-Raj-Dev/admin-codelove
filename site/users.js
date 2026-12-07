@@ -522,6 +522,7 @@
           const prev = (await getMailLog())[r.email];
           const person = chunk.find((x) => x.em === r.email), m = person ? pick(person) : { subject: '' };
           const doc = { e: r.email, at, s: (person ? fill(m.subject, person, m.label) : '').slice(0, 200), n: (prev?.n || 0) + 1 };
+          if (prev?.b) doc.b = prev.b; // keep the "bounced" mark
           (await getMailLog())[r.email] = doc;
           db.collection('ml').doc(mlKey(r.email)).set(doc).catch(() => {});
         }
@@ -593,7 +594,21 @@
     ['active30', 'Signed in, last 30 days', (p) => p.last && Date.now() - p.last <= 30 * 864e5],
     ['new30', 'Joined, last 30 days', (p) => p.first && Date.now() - p.first <= 30 * 864e5],
     ['verified', 'Verified email', (p) => p.v],
+    ['bounced', 'Bounced', (p) => p.bounced],
   ];
+  // Mark / unmark an address whose mail came back ("could not be delivered"). Kept in ml/{key}.b; bounced people are
+  // skipped by "Send to all" / "Send to selected" and can't be ticked.
+  async function setBounced(em, on, mlog) {
+    const ref = OWN.db().collection('ml').doc(mlKey(em));
+    if (on) {
+      const b = Date.now();
+      await ref.set({ e: em, b }, { merge: true });
+      mlog[em] = { ...(mlog[em] || {}), e: em, b };
+    } else {
+      await ref.update({ b: firebase.firestore.FieldValue.delete() });
+      if (mlog[em]) delete mlog[em].b;
+    }
+  }
 
   async function viewEmails(alive) {
     let [docs, tracked, mlog, wlog] = await Promise.all([getAuthDocs(), getUsers().catch(() => []), getMailLog(), getWelcomeLog()]);
@@ -610,6 +625,7 @@
     const hideMe = store.get('cl_users_hide_me') !== '0';
     const all = mergeEmails(docs, tracked);
     const people = all.filter((p) => !(hideMe && p.me));
+    people.forEach((p) => (p.bounced = mlog[p.em]?.b || 0));
     const lastImport = Math.max(0, ...docs.map((d) => d.at || 0));
     paint(pageHead(EYEBROW, 'Emails', `${num(people.length)} people who signed in on your sites and apps · for sending mail`));
 
@@ -688,12 +704,14 @@
     };
     const sentCell = (p) => {
       const m = mlog[p.em], w = wby[p.em];
-      if (m) return `<span class="em-sent" title="${esc(`${m.n} mail${m.n === 1 ? '' : 's'} · last: ${m.s}${w ? ` · welcome mail ${when(w.at)}` : ''}`)}">Sent ${esc(ago(m.at))}</span>`;
+      if (m?.b) return `<span class="em-bounced" title="${esc(`Marked bounced ${when(m.b)}: mails to this address come back. Skipped in group sends.`)}">Bounced</span> <button type="button" class="btn sm em-unbounce" data-em="${esc(p.em)}" title="Remove the bounced mark">Undo</button>`;
+      if (m?.at) return `<span class="em-sent" title="${esc(`${m.n} mail${m.n === 1 ? '' : 's'} · last: ${m.s}${w ? ` · welcome mail ${when(w.at)}` : ''}`)}">Sent ${esc(ago(m.at))}</span>`;
       return w ? `<span class="em-sent" title="${esc(`Welcome mail (${srcName(w.site)}): ${w.s || ''}`)}">Welcome ${esc(ago(w.at))}</span>` : '<span class="muted">–</span>';
     };
     const sendOne = async (p, btn) => {
       if (src !== 'all' && (!subjEl.value.trim() || !bodyEl.value.trim())) { alert('Write a subject and a message first.'); return; }
-      if (mlog[p.em] && !confirm(`${p.em} was already mailed ${ago(mlog[p.em].at)} ("${mlog[p.em].s}"). Send again?`)) return;
+      if (mlog[p.em]?.b && !confirm(`Mails to ${p.em} bounced before (the address doesn't receive mail). Send anyway?`)) return;
+      if (mlog[p.em]?.at && !confirm(`${p.em} was already mailed ${ago(mlog[p.em].at)} ("${mlog[p.em].s}"). Send again?`)) return;
       btn.disabled = true; btn.textContent = 'Sending…';
       try {
         const [r] = await sendMails([p], pickFor, () => {});
@@ -714,7 +732,7 @@
     app.append(card);
     const picked = new Set();
     const cols = [
-      ...(MAIL_API ? [{ key: 'pick', label: '✓', num: true, html: (p) => `<input type="checkbox" class="em-pick" data-em="${esc(p.em)}" aria-label="Select ${esc(p.em)}"${picked.has(p.em) ? ' checked' : ''}${p.off ? ' disabled' : ''}>` }] : []),
+      ...(MAIL_API ? [{ key: 'pick', label: '✓', num: true, html: (p) => `<input type="checkbox" class="em-pick" data-em="${esc(p.em)}" aria-label="Select ${esc(p.em)}"${picked.has(p.em) ? ' checked' : ''}${p.off || p.bounced ? ' disabled' : ''}>` }] : []),
       { key: 'name', label: 'Person', html: (p) => personCell({ ...p, pv: '' }) },
       { key: 'sitesText', label: 'Signed in on', html: (p) => `<span class="u-sites">${p.srcList.map(srcChip).join('')}</span>` },
       { key: 'provText', label: 'Login', html: (p) => `${esc(p.provText || '–')}${p.v ? '' : ' <span class="muted" title="Email not verified">·&nbsp;not verified</span>'}${p.off ? ' <span class="muted">· disabled</span>' : ''}` },
@@ -722,7 +740,7 @@
       { key: 'last', label: 'Last sign-in', num: true, html: (p) => `<span title="${esc(when(p.last))}">${esc(ago(p.last))}</span>` },
       { key: 'mailed', label: 'Mailed', num: true, html: sentCell },
     ];
-    if (MAIL_API) cols.push({ key: 'em', label: '', html: (p) => `<button type="button" class="btn sm em-send" data-em="${esc(p.em)}">Send</button>` });
+    if (MAIL_API) cols.push({ key: 'em', label: '', html: (p) => `<span class="em-row-btns"><button type="button" class="btn sm em-send" data-em="${esc(p.em)}">Send</button>${p.bounced ? '' : `<button type="button" class="btn sm em-bounce" data-em="${esc(p.em)}" title="Got a &quot;could not be delivered&quot; mail for this address? Mark it so group sends skip it.">Bounced</button>`}</span>` });
     people.forEach((p) => (p.mailed = mlog[p.em]?.at || wby[p.em]?.at || 0));
     // selection bar: how many are ticked, and the buttons that go with it
     const pickBar = () => {
@@ -760,7 +778,21 @@
       table($('.tbl', card), cols, rows, { sort: 'last', pageSize: 500 });
     };
     $('input[type=search]', card).addEventListener('input', (e) => { q = e.target.value.trim().toLowerCase(); draw(); });
-    $('.tbl', card).addEventListener('click', (e) => {
+    $('.tbl', card).addEventListener('click', async (e) => {
+      const bb = e.target.closest('.em-bounce, .em-unbounce');
+      if (bb && !bb.disabled) {
+        const em = bb.dataset.em, on = bb.classList.contains('em-bounce');
+        if (on && !confirm(`Mark ${em} as bounced? "Send to all" and "Send to selected" will skip this address.`)) return;
+        bb.disabled = true;
+        try {
+          await setBounced(em, on, mlog);
+          const p = people.find((x) => x.em === em);
+          if (p) p.bounced = on ? mlog[em].b : 0;
+          if (on) picked.delete(em);
+          drawChips(); draw();
+        } catch (err) { bb.disabled = false; alert(`Couldn't save: ${err.message}`); }
+        return;
+      }
       const b = e.target.closest('.em-send');
       if (!b || b.disabled) return;
       const p = people.find((x) => x.em === b.dataset.em);
@@ -774,13 +806,15 @@
     });
     const pa = $('#emPickAll', card);
     if (pa) {
-      pa.addEventListener('click', () => { shown().filter((p) => !p.off).forEach((p) => picked.add(p.em)); draw(); });
+      pa.addEventListener('click', () => { shown().filter((p) => !p.off && !p.bounced).forEach((p) => picked.add(p.em)); draw(); });
       $('#emPickNone', card).addEventListener('click', () => { picked.clear(); draw(); });
     }
     // send to a group (everyone shown, or the ticked people); skips people who already got the same subject
     const sendGroup = async (list, btn) => {
       if (src !== 'all' && (!subjEl.value.trim() || !bodyEl.value.trim())) { alert('Write a subject and a message first.'); return; }
-      list = list.filter((p) => !p.off);
+      const nBounced = list.filter((p) => p.bounced && !p.off).length;
+      list = list.filter((p) => !p.off && !p.bounced);
+      if (!list.length) { alert(nBounced ? 'Everyone here is marked bounced.' : 'Nobody to send to.'); return; }
       const sa = btn;
       const subjOf = (p) => { const m = pickFor(p); return fill(m.subject, p, m.label).slice(0, 200); };
       const subject = src === 'all' ? 'each site\'s own mail' : subjEl.value.trim();
@@ -792,7 +826,7 @@
         go = list.filter((p) => !already.includes(p));
       }
       if (!go.length) { alert('Nobody left to send to.'); return; }
-      if (!confirm(`Send "${subject}" from ${MAIL_FROM} to ${go.length} ${go.length === 1 ? 'person' : 'people'}? Each gets their own copy.`)) return;
+      if (!confirm(`Send "${subject}" from ${MAIL_FROM} to ${go.length} ${go.length === 1 ? 'person' : 'people'}? Each gets their own copy.${nBounced ? `\n\n${nBounced} bounced ${nBounced === 1 ? 'address is' : 'addresses are'} skipped.` : ''}`)) return;
       sa.disabled = true;
       try {
         const res = await sendMails(go, pickFor, (done) => { sa.textContent = `Sending… ${done.length}/${go.length}`; });
