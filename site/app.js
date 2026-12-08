@@ -23,7 +23,7 @@
     { src: 'ga', group: 'google', tabLabel: 'Google Analytics', title: 'Google Analytics', ic: 'bars', items: [['overview', 'Overview', 'overview'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live']] },
     { src: 'gsc', group: 'google', tabLabel: 'Google Search', title: 'Google Search', ic: 'search', items: [['overview', 'Keywords', 'key'], ['pages', 'Pages', 'pages'], ['index', 'Index status', 'task'], ['missing', 'Not showing', 'eyeoff']] },
     { src: 'ads', group: 'google', tabLabel: 'AdSense', title: 'AdSense', ic: 'coin', items: [['overview', 'Overview', 'overview'], ['sites', 'Sites & approval', 'verified'], ['setup', 'Setup', 'setup']] },
-    { src: 'am', tabLabel: 'AdMaven', title: 'AdMaven', ic: 'trend', items: [['overview', 'Earnings', 'overview'], ['impact', 'Before vs after ads', 'trend'], ['countries', 'Countries', 'globe'], ['setup', 'Setup', 'setup']] },
+    { src: 'am', tabLabel: 'Ads', title: 'Ads', ic: 'trend', items: [['overview', 'All ads', 'overview'], ['admaven', 'AdMaven', 'coin'], ['adsterra', 'Adsterra', 'coin'], ['impact', 'Before vs after ads', 'trend'], ['countries', 'Countries', 'globe'], ['setup', 'Setup', 'setup']] },
     { src: 'gm', tabLabel: 'Games', title: 'Game Revenue', ic: 'game', items: [['overview', 'Overview', 'overview'], ['top', 'Most played', 'trend'], ['new', 'New games', 'addlink'], ['entry', 'Enter revenue', 'coin']] },
     { src: 'tools', tabLabel: 'Tools', title: 'Tools', ic: 'tool', items: [['overview', 'Site health', 'health'], ['uptime', 'Uptime', 'uptime'], ['checker', 'Page checker', 'fact'], ['broken', 'Broken links', 'linkoff'], ['ranks', 'Rank tracker', 'trend'], ['speed', 'PageSpeed', 'gauge'], ['utm', 'UTM link builder', 'addlink'], ['links', 'Quick links', 'bookmarks']] },
   ];
@@ -59,7 +59,7 @@
     else if (src === 'rep') { for (const t of ['daily', 'history', 'view', 'compare']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'usr') { for (const t of ['emails', 'regular', 'searches']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'gm') { for (const t of ['top', 'new', 'entry']) if (path.startsWith('/' + t)) tab = t; }
-    else if (src === 'am') { for (const t of ['countries', 'setup', 'impact']) if (path.startsWith('/' + t)) tab = t; }
+    else if (src === 'am') { for (const t of ['countries', 'setup', 'impact', 'admaven', 'adsterra']) if (path.startsWith('/' + t)) tab = t; }
     if (site) site = site.toLowerCase().replace(/[^a-z0-9.-]/g, '') || null;
     return { src, tab, site, params };
   }
@@ -76,7 +76,10 @@
   // connection dot per data source: on = ready, warn = Google token expired (one click to reconnect), off = not connected
   function srcState(src) {
     if (src === 'rep' || src === 'tools') return null;
-    if (src === 'am') return ADMAVEN.hasKey() ? ['on', 'API key saved'] : ['off', 'No API key'];
+    if (src === 'am') {
+      const a = ADMAVEN.hasKey(), s = ADMAVEN.hasAdsterra();
+      return a && s ? ['on', 'AdMaven + Adsterra connected'] : a || s ? ['warn', `${a ? 'Adsterra' : 'AdMaven'} not connected`] : ['off', 'No API keys'];
+    }
     if (src === 'own' || src === 'comm' || src === 'usr' || src === 'gm') return OWN.user() ? ['on', 'Signed in'] : ['off', 'Signed out'];
     const sc = src === 'ga' ? CL.GA_SCOPE : src === 'ads' ? CL.ADS_SCOPE : CL.GSC_SCOPE;
     return CL.gAuth.has(sc) ? ['on', 'Connected'] : CL.gAuth.known(sc) ? ['warn', 'Needs reconnect'] : ['off', 'Not connected'];
@@ -86,8 +89,8 @@
   // current section's title, connection state and its pages. Clicking a rail icon goes to that section
   // (the page you last had open there).
   const SEC_COLOR = { rep: '#6366f1', comm: '#8b5cf6', own: '#ec4899', ga: '#f59e0b', gsc: '#22c55e', ads: '#3b82f6', tools: '#14b8a6', usr: '#0ea5e9', gm: '#ef4444', am: '#a855f7' };
-  const SHORT = { rep: 'Home', comm: 'Inbox', usr: 'Users', own: 'Analytics', ga: 'GA4', gsc: 'Search', ads: 'AdSense', tools: 'Tools', gm: 'Games', am: 'AdMaven' };
-  const SEC_INFO = { rep: 'Every site at a glance', comm: 'Messages from your sites', usr: 'People who signed in', own: 'Our own visitor tracker', ga: 'Google Analytics 4', gsc: 'Search Console', ads: 'Earnings & approval', tools: 'Checks & helpers', gm: 'VOLTARC plays & earnings', am: 'Ad earnings on downloader & models' };
+  const SHORT = { rep: 'Home', comm: 'Inbox', usr: 'Users', own: 'Analytics', ga: 'GA4', gsc: 'Search', ads: 'AdSense', tools: 'Tools', gm: 'Games', am: 'Ads' };
+  const SEC_INFO = { rep: 'Every site at a glance', comm: 'Messages from your sites', usr: 'People who signed in', own: 'Our own visitor tracker', ga: 'Google Analytics 4', gsc: 'Search Console', ads: 'Earnings & approval', tools: 'Checks & helpers', gm: 'VOLTARC plays & earnings', am: 'AdMaven + Adsterra earnings' };
   // GA4, Search Console and AdSense share one rail item, "Google"; its panel lists the pages of all three.
   const GOOGLE_G = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.8-2.1 5.1-4.4 6.7v5.5h7.1c4.2-3.8 6.6-9.5 6.6-16.2z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.5v5.7C8.1 41.1 15.5 46 24 46z"/><path fill="#FBBC05" d="M11.8 28.3c-.4-1.3-.7-2.8-.7-4.3s.3-2.9.7-4.3V14H4.5C3 17 2.1 20.4 2.1 24s.9 7 2.4 10l7.3-5.7z"/><path fill="#EA4335" d="M24 10.7c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.5 2 8.1 6.9 4.5 14l7.3 5.7c1.7-5.2 6.5-9 12.2-9z"/></svg>';
   const GROUPS = { google: { title: 'Google', short: 'Google', info: 'GA4 · Search · AdSense', color: '#4285F4' } };

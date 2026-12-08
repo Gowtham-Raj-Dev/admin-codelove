@@ -1,4 +1,8 @@
-/* AdMaven section (#/admaven, #/admaven/countries, #/admaven/setup): earnings of the AdMaven ad zones on our sites.
+/* Ads section: AdMaven + Adsterra together.
+ *   #/admaven            All ads: both networks side by side
+ *   #/admaven/admaven    AdMaven earnings per zone        #/admaven/adsterra  Adsterra earnings (adsterra.js)
+ *   #/admaven/impact     Before vs after ads (our own tracker)
+ *   #/admaven/countries  CPM per country                  #/admaven/setup     both API keys
  *
  * Data: AdMaven's public reports API, called straight from the browser (it sends Access-Control-Allow-Origin: *):
  *   GET https://publishers.ad-maven.com/api/public/reports?api_token=…&group_by=report_date|country_code|subid
@@ -17,7 +21,8 @@
   const API = 'https://publishers.ad-maven.com/api/public/reports';
   const COLS = 'net_requests,gross_requests,total_impressions,total_revenue';
   const KEY = 'cl_am_key';
-  const EYEBROW = 'AdMaven';
+  const EYEBROW = 'Ads';
+  const AT = window.ADSTERRA;
   const app = $('#app');
 
   const getKey = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
@@ -108,7 +113,7 @@
         <a class="link-btn" href="https://${esc(z.host)}/" target="_blank" rel="noopener">${icon('ext')}Open site</a>
       </section>`;
 
-    paint(pageHead(EYEBROW, 'Earnings', `${esc(rangeText(R))} · ${ZONES.length} sites · account ${esc(AM.account || '')}`, dashBtn)
+    paint(pageHead(EYEBROW, 'AdMaven', `${esc(rangeText(R))} · ${ZONES.length} zones · account ${esc(AM.account || '')}`, dashBtn)
       + sinceNote(R)
       + (empty ? `<div class="banner">${icon('info')}<div><b>No impressions in this range yet.</b> Ads count only on the live sites (not localhost), after the AdMaven script is pushed. Zones: ${ZONES.map((z) => `${esc(z.host.split('.')[0])} ${esc(z.format || '')} <code>${esc(z.id)}</code>`).join(', ')}.</div></div>` : '')
       + `<div class="stat-grid">
@@ -137,8 +142,75 @@
     }));
   }
 
+  // ---------- All ads: AdMaven + Adsterra side by side ----------
+  async function viewAll(R, alive) {
+    const amOn = !!getKey(), atOn = AT.hasKey();
+    const soft = (p) => p.catch((e) => ({ __err: e.message }));
+    const [am, at] = await Promise.all([amOn ? soft(daily(R.prevStart, R.end)) : null, atOn ? soft(AT.daily(R.prevStart, R.end)) : null]);
+    if (!alive()) return;
+    const amDay = (d) => { const t = { imp: 0, rev: 0 }; if (am && !am.__err) for (const z of ZONES) { const x = (am[z.id] || {})[d]; if (x) { t.imp += x.imp; t.rev += x.rev; } } return t; };
+    const atDay = (d) => { const t = { imp: 0, rev: 0 }; if (at && !at.__err) for (const h in at) { const x = at[h][d]; if (x) { t.imp += x.imp; t.rev += x.rev; } } return t; };
+    const tot = (f, from, to) => { const t = { imp: 0, rev: 0 }; eachDay(from, to, (d) => { const x = f(d); t.imp += x.imp; t.rev += x.rev; }); return t; };
+    const A = tot(amDay, R.start, R.end), Ap = tot(amDay, R.prevStart, R.prevEnd);
+    const S = tot(atDay, R.start, R.end), Sp = tot(atDay, R.prevStart, R.prevEnd);
+    const T = { imp: A.imp + S.imp, rev: A.rev + S.rev }, Tp = { imp: Ap.imp + Sp.imp, rev: Ap.rev + Sp.rev };
+
+    const net = (name, tab, on, data, c, q, hosts, what) => {
+      const state = !on ? `<span class="pill">Not connected</span>` : data && data.__err ? '<span class="pill bad">Error</span>' : '<span class="pill good">Connected</span>';
+      const body = !on
+        ? `<p class="note">Add the ${esc(name)} API key on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a> to see its earnings here.</p>`
+        : data && data.__err
+          ? `<p class="note">${esc(data.__err)}</p>`
+          : `<div class="gm-big"><span class="gm-big-v">${usd(c.rev)}</span><span class="gm-big-l">earned · ${deltaHtml(c.rev, q.rev)}</span></div>
+            <dl class="gm-dl">
+              <div><dt>Impressions</dt><dd>${num(c.imp)} ${deltaHtml(c.imp, q.imp)}</dd></div>
+              <div><dt>CPM (per 1,000)</dt><dd>${c.imp ? usd(cpm(c.rev, c.imp)) : '–'}</dd></div>
+            </dl>`;
+      return `<section class="card">
+          <div class="card-head"><h2>${esc(name)}</h2>${state}</div>
+          ${body}
+          <p class="note">${esc(what)} · ${hosts.map((h) => `${CL.favicon(h)} ${esc(h.split('.')[0])}`).join(' · ') || 'no sites yet'}</p>
+          <a class="link-btn" href="${CL.link({ src: 'am', tab })}">${icon('overview')}Open ${esc(name)}</a>
+        </section>`;
+    };
+    const amHosts = [...new Set(ZONES.map((z) => z.host))], atHosts = AT.domains.map((d) => d.host);
+    paint(pageHead(EYEBROW, 'All ads', `${esc(rangeText(R))} · AdMaven + Adsterra together`)
+      + (!amOn && !atOn ? `<div class="banner warn">${icon('key')}<div><b>No ad network connected yet.</b> Add the AdMaven key and the Adsterra token on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>.</div></div>` : '')
+      + `<div class="stat-grid">
+          ${tile('Total revenue', usd(T.rev), deltaHtml(T.rev, Tp.rev))}
+          ${tile('AdMaven', amOn ? usd(A.rev) : '–', amOn ? deltaHtml(A.rev, Ap.rev) : 'not connected')}
+          ${tile('Adsterra', atOn ? usd(S.rev) : '–', atOn ? deltaHtml(S.rev, Sp.rev) : 'not connected')}
+          ${tile('Impressions', num(T.imp), T.imp ? `CPM ${usd(cpm(T.rev, T.imp))}` : 'both networks')}
+        </div>
+        <div class="grid2">
+          ${net('AdMaven', 'admaven', amOn, am, A, Ap, amHosts, 'Pop, push, interstitial')}
+          ${net('Adsterra', 'adsterra', atOn, at, S, Sp, atHosts, 'Banners')}
+        </div>`);
+
+    const pts = [];
+    eachDay(R.start, R.end, (d, dt) => {
+      const a = amDay(d), s = atDay(d);
+      pts.push({ iso: d, label: dt.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), short: dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), rev: a.rev + s.rev, am: a.rev, at: s.rev, imp: a.imp + s.imp });
+    });
+    app.append(kpiChart({
+      storeKey: 'cl_ads_metric', unit: 'day', pts,
+      summary: (x) => `${usd(x.rev)} · AdMaven ${usd(x.am)} · Adsterra ${usd(x.at)}`,
+      note: 'AdMaven days are GMT; Adsterra numbers can lag a few hours.',
+      metrics: [
+        { k: 'rev', label: 'Total revenue', value: usd(T.rev), delta: deltaHtml(T.rev, Tp.rev), fmt: usd, axis: usd },
+        { k: 'am', label: 'AdMaven', value: usd(A.rev), delta: deltaHtml(A.rev, Ap.rev), fmt: usd, axis: usd },
+        { k: 'at', label: 'Adsterra', value: usd(S.rev), delta: deltaHtml(S.rev, Sp.rev), fmt: usd, axis: usd },
+        { k: 'imp', label: 'Impressions', value: num(T.imp), delta: deltaHtml(T.imp, Tp.imp), fmt: num, axis: compact },
+      ],
+    }));
+  }
+
   async function viewCountries(R, alive) {
-    const lists = await Promise.all(ZONES.map((z) => report(z.id, 'country_code', R.start, R.end).then((rows) => rows.map((r) => ({ ...r, host: z.host })))));
+    const amOn = !!getKey(), atOn = AT.hasKey();
+    const [lists, atRows] = await Promise.all([
+      amOn ? Promise.all(ZONES.map((z) => report(z.id, 'country_code', R.start, R.end).then((rows) => rows.map((r) => ({ ...r, host: z.host }))))) : [],
+      atOn ? AT.countries(R.start, R.end).catch((e) => ({ __err: e.message })) : null,
+    ]);
     if (!alive()) return;
     const by = {};
     for (const r of lists.flat()) {
@@ -154,12 +226,27 @@
       return { ...x, name: countryName(x.code), cpm: c, floor: floor ?? null, status };
     });
     const low = rows.filter((r) => r.status === 'low');
-    paint(pageHead(EYEBROW, 'Countries', `${esc(rangeText(R))} · CPM per country vs the minimum AdMaven agreed to`, dashBtn)
-      + sinceNote(R)
-      + (low.length ? `<div class="banner warn">${icon('alert')}<div><b>Below the agreed minimum:</b> ${low.map((r) => `${esc(r.name)} ${usd(r.cpm)} (min ${usd(r.floor)})`).join(', ')}. Send this to AdMaven.</div></div>` : '')
-      + `<section class="card"><div class="card-head"><h2>Agreed minimum CPM</h2></div><p>${Object.entries(FLOORS).map(([k, v]) => `<span class="pill">${esc(countryName(k))} ${usd(v)}</span>`).join(' ')}</p></section>
-        <section class="card"><div class="card-head"><h2>By country</h2></div><div class="tbl"></div>${tzNote}</section>`);
-    table($('.tbl', app), [
+    const atCard = !atOn ? ''
+      : atRows && atRows.__err ? `<section class="card"><div class="card-head"><h2>Adsterra by country</h2><span class="pill bad">Error</span></div><p class="note">${esc(atRows.__err)}</p></section>`
+        : '<section class="card"><div class="card-head"><h2>Adsterra by country</h2></div><div class="tbl at-tbl"></div><p class="note">Banners on the Adsterra sites.</p></section>';
+    paint(pageHead(EYEBROW, 'Countries', `${esc(rangeText(R))} · CPM per country${amOn ? ' · AdMaven vs the minimum it agreed to' : ''}`)
+      + (!amOn && !atOn ? `<div class="banner warn">${icon('key')}<div>Add the API keys on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a> first.</div></div>` : '')
+      + (amOn ? sinceNote(R)
+        + (low.length ? `<div class="banner warn">${icon('alert')}<div><b>Below the agreed minimum:</b> ${low.map((r) => `${esc(r.name)} ${usd(r.cpm)} (min ${usd(r.floor)})`).join(', ')}. Send this to AdMaven.</div></div>` : '')
+        + `<section class="card"><div class="card-head"><h2>AdMaven agreed minimum CPM</h2></div><p>${Object.entries(FLOORS).map(([k, v]) => `<span class="pill">${esc(countryName(k))} ${usd(v)}</span>`).join(' ')}</p></section>
+        <section class="card"><div class="card-head"><h2>AdMaven by country</h2></div><div class="tbl am-tbl"></div>${tzNote}</section>` : '')
+      + atCard);
+    if (atCard && Array.isArray(atRows)) {
+      table($('.at-tbl', app), [
+        { key: 'name', label: 'Country', html: (r) => `<b>${esc(r.name)}</b> <span class="muted">${esc(r.code)}</span>` },
+        { key: 'imp', label: 'Impressions', num: true, fmt: num, bar: true },
+        { key: 'clk', label: 'Clicks', num: true, fmt: num },
+        { key: 'rev', label: 'Revenue', num: true, fmt: usd },
+        { key: 'cpm', label: 'CPM', num: true, fmt: (v, r) => (r.imp ? usd(v) : '–') },
+      ], atRows.map((r) => ({ ...r, name: countryName(r.code), cpm: cpm(r.rev, r.imp) })), { sort: 'imp', search: 'Search countries', pageSize: 50 });
+    }
+    if (!amOn) return;
+    table($('.am-tbl', app), [
       { key: 'name', label: 'Country', html: (r) => `<b>${esc(r.name)}</b> <span class="muted">${esc(r.code)}</span>` },
       { key: 'imp', label: 'Impressions', num: true, fmt: num, bar: true },
       { key: 'rev', label: 'Revenue', num: true, fmt: usd },
@@ -172,10 +259,10 @@
 
   function viewSetup(alive) {
     const k = getKey();
-    paint(pageHead(EYEBROW, 'Setup', 'API key, zones, and what the AdMaven API can and cannot do.', dashBtn)
+    paint(pageHead(EYEBROW, 'Setup', 'AdMaven API key, Adsterra API token, zones, and what the APIs can and cannot do.', dashBtn)
       + `<div class="grid2">
         <section class="card">
-          <div class="card-head"><h2>API key</h2>${k ? '<span class="pill good">Saved</span>' : '<span class="pill">Not set</span>'}</div>
+          <div class="card-head"><h2>AdMaven API key</h2>${k ? '<span class="pill good">Saved</span>' : '<span class="pill">Not set</span>'}</div>
           <form class="gm-form am-form" novalidate autocomplete="off">
             <label>AdMaven API key<input type="password" name="key" placeholder="${k ? '•••• ' + esc(k.slice(-4)) + ' (saved)' : 'Paste the 64-character key'}" spellcheck="false"></label>
             <div class="gm-form-foot">
@@ -186,14 +273,25 @@
           </form>
           <p class="note">Find it in AdMaven → Settings → <b>API Key</b>. It is kept only in this browser (localStorage), never in the admin repo, so paste it once on each computer you use.</p>
         </section>
+        ${AT.setupCard()}
+      </div>
+      <div class="grid2">
         <section class="card">
-          <div class="card-head"><h2>What the API can do</h2></div>
+          <div class="card-head"><h2>What the AdMaven API can do</h2></div>
           <ul class="gm-steps am-can">
             <li>${icon('check')}<span><b>Read reports:</b> revenue, impressions and requests by day, country or sub ID, for each zone. This section uses it.</span></li>
             <li>${icon('x')}<span><b>Create or change placements</b> (Pop, In-page push, Interstitial, LightBox): not in the API. Do it in the dashboard → <b>New Website Ad</b>, then send me the new code.</span></li>
             <li>${icon('x')}<span><b>Frequency, formats, floater on/off:</b> dashboard or your account manager only.</span></li>
             <li>${icon('x')}<span><b>Balance and payouts:</b> not in the API. See the dashboard → Payment.</span></li>
             <li>${icon('info')}<span><b>Postback</b> (Settings tab) is only for the Content Locker. We don't use it, so leave it empty.</span></li>
+          </ul>
+        </section>
+        <section class="card">
+          <div class="card-head"><h2>What the Adsterra API can do</h2></div>
+          <ul class="gm-steps am-can">
+            <li>${icon('check')}<span><b>Read statistics:</b> impressions, clicks, CPM and revenue by day, ad unit or country, for each website. This section uses it.</span></li>
+            <li>${icon('x')}<span><b>Create ad units:</b> not in the API. Do it in Adsterra → Websites → <b>GET CODE</b>, then add the unit to <code>adsterra.units</code> in config.js.</span></li>
+            <li>${icon('x')}<span><b>Balance and payouts:</b> see the Adsterra dashboard → Payments.</span></li>
           </ul>
         </section>
       </div>
@@ -205,6 +303,7 @@
       { key: 'format', label: 'Format' },
     ], ZONES.slice(), { sort: 'host', asc: true });
 
+    AT.bindSetup(app, (text) => { viewSetup(alive); const m = $('.at-msg', app); if (m && text) m.textContent = text; });
     const form = $('.am-form', app), msg = $('.am-msg', app);
     const test = async (key) => {
       msg.textContent = 'Testing…';
@@ -233,7 +332,9 @@
   // Compares each site's traffic in the BEFORE_DAYS full days before its ads went live (admaven.started) with the
   // days since. The start day itself is left out of both averages (ads went live partway through it), and so is
   // today (not over yet), so only full days are compared.
-  const STARTED = AM.started || {};
+  // first day with ads per site, either network (the earlier one wins)
+  const STARTED = { ...AM.started };
+  for (const [h, d] of Object.entries(AT.started)) if (!STARTED[h] || d < STARTED[h]) STARTED[h] = d;
   const BEFORE_DAYS = 28;
   const dayCache = new Map();
   async function loadDays(host, from, to) {
@@ -261,10 +362,10 @@
     return { ...out, days: n };
   }
   async function viewImpact(alive) {
-    const hosts = [...new Set(ZONES.map((z) => z.host))].filter((h) => STARTED[h]);
+    const hosts = Object.keys(STARTED).sort();
     let host = CL.store.get('cl_am_impact') || 'models.codelove.in';
     if (!hosts.includes(host)) host = hosts[0];
-    if (!host) { paint(pageHead(EYEBROW, 'Before vs after ads', 'Set admaven.started in config.js.'), false); return; }
+    if (!host) { paint(pageHead(EYEBROW, 'Before vs after ads', 'Set admaven.started / adsterra.started in config.js.'), false); return; }
     const start = STARTED[host];
     const today = CL.iso(CL.istToday());
     const from = CL.iso(CL.addDays(CL.parseIso(start), -BEFORE_DAYS));
@@ -321,17 +422,21 @@
       try { await viewImpact(alive); } catch (e) { if (alive()) paint(`<div class="error">${icon('alert')}<div><b>Couldn't load traffic.</b><br>${esc(e.message)}</div></div>`, false); }
       return;
     }
-    if (!getKey()) return viewNoKey(tab === 'countries' ? 'Countries' : 'Earnings');
-    loading('Loading AdMaven…');
+    if (tab === 'admaven' && !getKey()) return viewNoKey('AdMaven');
+    if (tab === 'adsterra' && !AT.hasKey()) return AT.viewNoKey(EYEBROW, 'Adsterra');
+    const who = tab === 'admaven' ? 'AdMaven' : tab === 'adsterra' ? 'Adsterra' : 'ads';
+    loading(`Loading ${who}…`);
     try {
       if (tab === 'countries') await viewCountries(R, alive);
-      else await viewOverview(R, alive);
+      else if (tab === 'admaven') await viewOverview(R, alive);
+      else if (tab === 'adsterra') await AT.viewEarnings(EYEBROW, R, alive);
+      else await viewAll(R, alive);
     } catch (e) {
       if (!alive()) return;
-      paint(`<div class="error">${icon('alert')}<div><b>Couldn't load AdMaven.</b><br>${esc(e.message)}${e.badKey ? ` <a href="${CL.link({ src: 'am', tab: 'setup' })}">Open Setup →</a>` : ''}</div></div><button class="btn" id="retry">Try again</button>`, false);
-      $('#retry').onclick = () => { cache.clear(); window.dispatchEvent(new HashChangeEvent('hashchange')); };
+      paint(`<div class="error">${icon('alert')}<div><b>Couldn't load ${who}.</b><br>${esc(e.message)}${e.badKey ? ` <a href="${CL.link({ src: 'am', tab: 'setup' })}">Open Setup →</a>` : ''}</div></div><button class="btn" id="retry">Try again</button>`, false);
+      $('#retry').onclick = () => { cache.clear(); AT.clear(); window.dispatchEvent(new HashChangeEvent('hashchange')); };
     }
   }
 
-  window.ADMAVEN = { route, clear: () => cache.clear(), hasKey: () => !!getKey() };
+  window.ADMAVEN = { route, clear: () => { cache.clear(); AT.clear(); }, hasKey: () => !!getKey(), hasAdsterra: () => AT.hasKey() };
 })();

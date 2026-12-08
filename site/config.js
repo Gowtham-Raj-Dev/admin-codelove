@@ -208,4 +208,18 @@ window.ADMIN_CONFIG = {
     // Day the AdMaven ads went live on each site (IST). "Before vs after ads" compares traffic around it.
     started: { 'models.codelove.in': '2026-12-08', 'downloader.codelove.in': '2026-12-08' },
   },
+
+  // Adsterra (Ads → Adsterra, adsterra.js). The API token is NOT here either: paste it on Ads → Setup (this browser only).
+  // domains = Adsterra website ids; units = ad unit (placement) id → name, from Websites → GET CODE.
+  adsterra: {
+    account: 'gowthamcodelove',
+    since: '2026-12-08',
+    dash: 'https://beta.publishers.adsterra.com/',
+    domains: [
+      { host: 'videomaker.codelove.in', id: '6262404' },
+    ],
+    units: { '32729453': 'Native banner', '32729454': 'Banner 300×250', '32729455': 'Banner 728×90', '32729456': 'Banner 320×50' },
+    // Day the Adsterra ads went live on each site (IST): add it when that site's ad code is pushed.
+    started: {},
+  },
 };
