@@ -90,7 +90,7 @@
     if (p.ph) return `<img src="${esc(p.ph)}" alt="" referrerpolicy="no-referrer" loading="lazy">`;
     return esc((p.nm || p.em || '?').trim().charAt(0).toUpperCase());
   }
-  const PROVIDERS = { 'google.com': 'Google', password: 'Email', 'github.com': 'GitHub', 'facebook.com': 'Facebook', phone: 'Phone', 'apple.com': 'Apple' };
+  const PROVIDERS = { 'google.com': 'Google', password: 'Email', 'github.com': 'GitHub', 'facebook.com': 'Facebook', phone: 'Phone', 'apple.com': 'Apple', updates: 'Updates form' };
   function personCell(p) {
     return `<span class="u-person"><span class="acct-av-sm">${avatar(p)}</span><span class="u-txt"><b>${esc(p.nm || p.em || 'No name')}${p.me ? ' <span class="u-me">You</span>' : ''}</b>`
       + `<span class="note">${esc(p.em || p.id)}${p.pv ? ` · ${esc(PROVIDERS[p.pv] || p.pv)}` : ''}</span></span></span>`;
@@ -444,7 +444,7 @@
       for (const u of d.users || []) add(u.e, { nm: u.n, ph: u.ph, p: u.p, c: u.c, l: u.l, v: u.v, d: u.d, src });
     }
     for (const u of tracked) {
-      for (const [k, s] of Object.entries(u.s || {})) add(u.em, { nm: u.nm, ph: u.ph, p: u.pv, c: s.f, l: s.l, v: true, src: hostOf(k) });
+      for (const [k, s] of Object.entries(u.s || {})) add(u.em, { nm: u.nm, ph: u.ph, p: u.pv, c: s.f, l: s.l, v: u.pv !== 'updates', src: hostOf(k) }); // a typed-in address is not checked
     }
     return [...by.values()].map((p) => ({
       ...p, me: !!OWNER && p.em === OWNER, srcList: [...p.srcs].sort((a, b) => (p.srcLast[b] || 0) - (p.srcLast[a] || 0)), provText: [...p.prov].join(', '),
@@ -636,6 +636,8 @@
     ['active30', 'Signed in, last 30 days', (p) => p.last && Date.now() - p.last <= 30 * 864e5],
     ['new30', 'Joined, last 30 days', (p) => p.first && Date.now() - p.first <= 30 * 864e5],
     ['verified', 'Verified email', (p) => p.v],
+    // typed their email in a site's "Get new feature updates" box (sites without login, e.g. Video Maker)
+    ['updates', 'Asked for updates', (p) => p.prov.has(PROVIDERS.updates)],
     ['bounced', 'Bounced', (p) => p.bounced],
   ];
   // Mark / unmark an address whose mail came back ("could not be delivered"). Kept in ml/{key}.b; bounced people are
@@ -669,7 +671,7 @@
     const people = all.filter((p) => !(hideMe && p.me));
     people.forEach((p) => (p.bounced = mlog[p.em]?.b || 0));
     const lastImport = Math.max(0, ...docs.map((d) => d.at || 0));
-    paint(pageHead(EYEBROW, 'Emails', `${num(people.length)} people who signed in on your sites and apps · for sending mail`));
+    paint(pageHead(EYEBROW, 'Emails', `${num(people.length)} people who signed in or left their email for updates on your sites and apps · for sending mail`));
 
     const imp = el('section', 'card', `<div class="card-head"><h2>Firebase sign-ins</h2><span class="note">${lastImport ? `Last import ${esc(when(lastImport))}` : 'Not imported yet'}</span></div>
       <p class="note" style="margin-top:0">Everyone in Firebase Authentication of every project. To bring in new sign-ups, run <code>node scripts/export-firebase-users.mjs</code> in admin-codelove (it writes <code>Downloads/codelove-firebase-users.json</code>), then pick that file here. People seen by the tracker (t.js) since 5 Dec 2026 are added automatically.</p>
@@ -776,8 +778,8 @@
     const cols = [
       ...(MAIL_API ? [{ key: 'pick', label: '✓', num: true, html: (p) => `<input type="checkbox" class="em-pick" data-em="${esc(p.em)}" aria-label="Select ${esc(p.em)}"${picked.has(p.em) ? ' checked' : ''}${p.off || p.bounced ? ' disabled' : ''}>` }] : []),
       { key: 'name', label: 'Person', html: (p) => personCell({ ...p, pv: '' }) },
-      { key: 'sitesText', label: 'Signed in on', html: (p) => `<span class="u-sites">${p.srcList.map(srcChip).join('')}</span>` },
-      { key: 'provText', label: 'Login', html: (p) => `${esc(p.provText || '–')}${p.v ? '' : ' <span class="muted" title="Email not verified">·&nbsp;not verified</span>'}${p.off ? ' <span class="muted">· disabled</span>' : ''}` },
+      { key: 'sitesText', label: 'From site', html: (p) => `<span class="u-sites">${p.srcList.map(srcChip).join('')}</span>` },
+      { key: 'provText', label: 'How', html: (p) => `${esc(p.provText || '–')}${p.v ? '' : ' <span class="muted" title="Email not verified">·&nbsp;not verified</span>'}${p.off ? ' <span class="muted">· disabled</span>' : ''}` },
       { key: 'first', label: 'Joined', num: true, lowFirst: true, html: (p) => `<span title="${esc(when(p.first))}">${esc(p.first ? fmtDate(dayOf(p.first)) : '–')}</span>` },
       { key: 'last', label: 'Last sign-in', num: true, html: (p) => `<span title="${esc(when(p.last))}">${esc(ago(p.last))}</span>` },
       { key: 'mailed', label: 'Mailed', num: true, html: sentCell },
