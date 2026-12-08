@@ -360,7 +360,14 @@
   function checkUser() {
     if (uOff) return;
     if (manual !== undefined) return setUser(manual);
-    readFirebaseUser(function (v) { if (manual === undefined) { setUser(toUser(v)); welcome(v); } });
+    readFirebaseUser(function (v) {
+      if (manual !== undefined) return;
+      var u = toUser(v);
+      // no login on this site: the email they left in the "updates" box (see askSetup) stands for them
+      if (!u) { var s = savedAsk(); if (s) u = toUser({ email: s.email, name: s.name, provider: 'updates' }); }
+      setUser(u);
+      welcome(v);
+    });
   }
   // Welcome mail: a NEW account (made in the last 3 days, verified address) → ask the codeloveWelcome function once.
   // It checks the person's own ID token, sends that site's welcome mail if it is switched on, and never sends twice.
@@ -518,7 +525,103 @@
   });
   addEventListener('popstate', onNav);
 
-  function start() { visit(true); checkUser(); }
+  // ---- "Get updates by email" box (sites without a login) ----
+  // Sites with no sign-in can't tell us who their people are, so after 30 s of real use a small card asks for an
+  // email "for updates". It goes to u/ like a sign-in (provider "updates"), and admin → Users → Emails lists it with
+  // the site. Not on: models (asked not to), videomaker (has its own box), sites with a login (linkinbio, utubeflow,
+  // minisites, webly), the portfolio and the admin. Once a visit, "Not now" = 5 days, never again after an answer.
+  // ?cl_ask=1 shows it after 3 s on any page (testing).
+  // host: [site name, title, text, path regex where it must wait (game play pages)]
+  var ASK = {
+    'codelove.in': ['CodeLove', 'Get new tool updates', 'We keep adding free tools to CodeLove. Leave your email and we’ll tell you when new ones are out.'],
+    'games.codelove.in': ['CodeLove Games', 'Want more games?', 'We’re making more free 3D games. Leave your email and we’ll tell you when the next one is out.', /\/play\/?$/],
+    'voltarc.codelove.in': ['VOLTARC', 'Want new games first?', 'New games land on VOLTARC every week. Leave your email and we’ll send you the best new ones.', /^\/(game|play)\//],
+    'javaplay.codelove.in': ['JavaPlay', 'Want more Java games?', 'We keep adding classic Java games to JavaPlay. Leave your email and we’ll tell you when new ones are in.', /\/play/],
+    'apps.codelove.in': ['CodeLove Apps', 'Get new app updates', 'We’re making more free apps and games. Leave your email and we’ll tell you when new ones are out.'],
+    'downloader.codelove.in': ['Insta Downloader'],
+    'videotogif.codelove.in': ['Video to GIF'],
+    'videotoimages.codelove.in': ['Video to Images'],
+    'videocut.codelove.in': ['VideoCut'],
+    'satisfying-video-maker.codelove.in': ['Satisfying Video Maker'],
+    'toolkit.codelove.in': ['Toolkit'],
+    'noiseremover.codelove.in': ['Noise Remover'],
+    'audiototext.codelove.in': ['Audio to Text'],
+    'audiotranslator.codelove.in': ['Audio Translator'],
+  };
+  var ASK_KEY = 'cl_upd', ASK_LATER = 'cl_upd_later', ASK_SEEN = 'cl_upd_s';
+  var EMAIL_OK = /^[^\s@<>",;]{1,64}@[^\s@<>",;]{1,190}\.[a-z]{2,}$/i;
+  function savedAsk() {
+    try { var v = JSON.parse(lg(ASK_KEY) || 'null'); return v && EMAIL_OK.test(v.email || '') ? v : null; } catch (e) { return null; }
+  }
+  // a game or player filling most of the screen: never interrupt it
+  function bigCanvas() {
+    try {
+      var cs = document.querySelectorAll('canvas,iframe,video'), area = innerWidth * innerHeight;
+      for (var i = 0; i < cs.length; i++) { var r = cs[i].getBoundingClientRect(); if (r.width * r.height > area * 0.45 && r.bottom > 0 && r.top < innerHeight) return true; }
+    } catch (e) { }
+    return false;
+  }
+  function askSetup() {
+    var force = /[?&]cl_ask=1/.test(location.search), cfg = ASK[host] || (force ? [document.title.split(/[|–—-]/)[0].trim() || host] : null);
+    if (!cfg || savedAsk() || /; wv\)/.test(ua)) return;
+    if (!force && (sg(ASK_SEEN) || Date.now() - Number(lg(ASK_LATER) || 0) < 5 * 864e5)) return;
+    var shown = 0, need = force ? 3 : 30;
+    var iv = setInterval(function () {
+      if (document.visibilityState !== 'visible' || !document.hasFocus()) return;
+      if (++shown < need || !verified) return;
+      if (cfg[3] && cfg[3].test(location.pathname)) return;
+      if (document.fullscreenElement || document.querySelector('[aria-modal="true"],dialog[open]') || bigCanvas()) return;
+      clearInterval(iv);
+      showAsk(cfg);
+    }, 1000);
+  }
+  function showAsk(cfg) {
+    ss(ASK_SEEN, '1');
+    var name = cfg[0], title = cfg[1] || 'Get new feature updates';
+    var text = cfg[2] || (name + ' gets new features often. Leave your email and we’ll tell you when they’re out.');
+    var box = document.createElement('div');
+    box.setAttribute('data-cl-ask', '');
+    box.style.cssText = 'position:fixed;z-index:2147483000;right:16px;bottom:16px;left:auto;';
+    var root = box.attachShadow ? box.attachShadow({ mode: 'open' }) : box;
+    function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+    root.innerHTML = '<style>'
+      + ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}'
+      + '.c{width:340px;max-width:calc(100vw - 32px);background:#fff;color:#16151a;border:1px solid #e6e3dc;border-radius:16px;box-shadow:0 12px 40px rgba(0,0,0,.22);padding:18px 18px 14px;position:relative;animation:in .25s ease}'
+      + '@keyframes in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}'
+      + '.x{position:absolute;top:8px;right:8px;width:30px;height:30px;border:0;background:none;border-radius:8px;cursor:pointer;color:#77757d;font-size:20px;line-height:1}.x:hover{background:#f2f0eb;color:#16151a}'
+      + 'h2{margin:0 26px 6px 0;font-size:17px;font-weight:700;letter-spacing:-.01em}p{margin:0 0 12px;font-size:13.5px;line-height:1.45;color:#57555e}'
+      + 'input{display:block;width:100%;margin:0 0 8px;padding:10px 12px;font-size:14px;color:#16151a;background:#fff;border:1px solid #d9d5cc;border-radius:10px;outline:none}input:focus{border-color:#16151a}'
+      + '.go{width:100%;padding:11px;border:0;border-radius:10px;background:#16151a;color:#fff;font-size:14px;font-weight:600;cursor:pointer}.go:hover{background:#000}'
+      + '.err{display:block;margin:-2px 0 8px;color:#c4321b;font-size:12.5px}.n{margin:10px 0 0;font-size:11.5px;color:#8b8991;text-align:center}'
+      + '.later{display:block;margin:6px auto 0;border:0;background:none;color:#8b8991;font-size:12.5px;cursor:pointer;padding:4px 8px}.later:hover{color:#16151a}'
+      + '@media (max-width:480px){.c{width:auto}}'
+      + '</style><div class="c" role="dialog" aria-label="' + esc(title) + '"><button class="x" type="button" aria-label="Close">×</button>'
+      + '<div class="b"><h2>' + esc(title) + '</h2><p>' + esc(text) + '</p>'
+      + '<form novalidate><input type="email" name="e" placeholder="you@example.com" autocomplete="email" inputmode="email" maxlength="120" aria-label="Your email">'
+      + '<input type="text" name="n" placeholder="Your name (optional)" autocomplete="given-name" maxlength="80" aria-label="Your name (optional)">'
+      + '<span class="err" hidden></span><button class="go" type="submit">Send me updates</button></form>'
+      + '<div class="n">Only ' + esc(name) + ' news, no spam. Reply “stop” to any mail to stop them.</div>'
+      + '<button class="later" type="button">Not now</button></div></div>';
+    if (innerWidth <= 480) box.style.cssText = 'position:fixed;z-index:2147483000;left:12px;right:12px;bottom:12px;';
+    document.body.appendChild(box);
+    var q = function (s) { return root.querySelector(s); };
+    var close = function (snooze) { if (snooze) ls(ASK_LATER, String(Date.now())); box.remove(); };
+    q('.x').onclick = function () { close(true); };
+    q('.later').onclick = function () { close(true); };
+    q('form').onsubmit = function (e) {
+      e.preventDefault();
+      var em = String(q('[name=e]').value || '').trim().toLowerCase(), nm = String(q('[name=n]').value || '').trim().slice(0, 80);
+      if (!EMAIL_OK.test(em) || em.length > 120) { var er = q('.err'); er.textContent = 'Please type a valid email address.'; er.hidden = false; return; }
+      ls(ASK_KEY, JSON.stringify({ email: em, name: nm, at: Date.now() }));
+      verifyHuman();
+      window.clUser({ email: em, name: nm, provider: 'updates' });
+      q('.b').innerHTML = '<h2>Thanks' + (nm ? ', ' + esc(nm.split(/\s+/)[0]) : '') + '!</h2><p style="margin:0">We’ll mail you when there’s something new on ' + esc(name) + '.</p>';
+      setTimeout(function () { close(false); }, 2800);
+    };
+    addEventListener('keydown', function onKey(e) { if (e.key === 'Escape' && box.isConnected) { close(true); removeEventListener('keydown', onKey); } });
+  }
+
+  function start() { visit(true); checkUser(); askSetup(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();
