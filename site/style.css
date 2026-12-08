@@ -524,6 +524,7 @@ main.busy { opacity: .5; pointer-events: none; }
 .chart.cols { height: 210px; }
 .chart .col { fill: var(--series); opacity: .85; transition: opacity .1s; }
 .chart .col.hov { opacity: 1; }
+.chart .bar-val { fill: var(--ink); font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; font-family: var(--font); }
 .chart-empty { display: flex; align-items: center; justify-content: center; height: 100%; color: var(--muted); border: 1px dashed var(--border-strong); border-radius: 10px; }
 .kc-table { margin-top: 4px; }
 

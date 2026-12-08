@@ -304,6 +304,8 @@
   function lineChart(el, pts, key, fmt, axisFmt, summary) {
     el.innerHTML = '';
     if (!pts.length) { el.innerHTML = '<div class="chart-empty">No data in this range</div>'; return; }
+    // 1–3 points can't make a readable line (one day = a lone dot): show them as labelled bars instead.
+    if (pts.length <= 3) return barChart(el, pts, key, fmt, axisFmt, summary);
     const W = el.clientWidth || 600, H = el.clientHeight || 260;
     const pad = { l: 48, r: 14, t: 12, b: 26 };
     const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
@@ -339,6 +341,36 @@
     hit.addEventListener('pointermove', move);
     hit.addEventListener('pointerdown', move);
     hit.addEventListener('pointerleave', () => { cx.setAttribute('visibility', 'hidden'); cd.setAttribute('visibility', 'hidden'); hideTip(); });
+  }
+
+  // Few-point version of lineChart: one wide rounded bar per point, its value written on top, same axis and tooltip.
+  function barChart(el, pts, key, fmt, axisFmt, summary) {
+    const W = el.clientWidth || 600, H = el.clientHeight || 260;
+    const pad = { l: 48, r: 14, t: 26, b: 26 };
+    const iw = W - pad.l - pad.r, ih = H - pad.t - pad.b;
+    const max = axisMax(Math.max(...pts.map((p) => p[key] || 0)), axisFmt.kind);
+    const y = (v) => pad.t + ih - ((v || 0) / max) * ih;
+    const slot = iw / pts.length, bw = Math.min(140, slot * 0.56);
+    let s = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(key)} by day">`;
+    for (let i = 1; i <= 4; i++) {
+      const v = (max * i) / 4, yy = y(v);
+      s += `<line class="gridline" x1="${pad.l}" x2="${W - pad.r}" y1="${yy}" y2="${yy}"/><text class="tick" x="${pad.l - 8}" y="${yy + 4}" text-anchor="end">${esc(axisFmt(v))}</text>`;
+    }
+    s += `<line class="baseline" x1="${pad.l}" x2="${W - pad.r}" y1="${y(0)}" y2="${y(0)}"/><text class="tick" x="${pad.l - 8}" y="${y(0) + 4}" text-anchor="end">0</text>`;
+    pts.forEach((p, i) => {
+      const v = p[key] || 0, cx = pad.l + slot * i + slot / 2, x0 = cx - bw / 2, y0 = y(v), h = y(0) - y0, r = Math.min(8, bw / 2, h);
+      if (h > 0) s += `<path class="col" data-i="${i}" d="M${x0},${y(0)}V${y0 + r}Q${x0},${y0} ${x0 + r},${y0}H${x0 + bw - r}Q${x0 + bw},${y0} ${x0 + bw},${y0 + r}V${y(0)}Z"/>`;
+      s += `<text class="bar-val" x="${cx}" y="${y0 - 8}" text-anchor="middle">${esc(fmt(v))}</text>`;
+      s += `<text class="tick" x="${cx}" y="${H - 6}" text-anchor="middle">${esc(p.short)}</text>`;
+      s += `<rect class="colhit" data-i="${i}" x="${pad.l + slot * i}" y="0" width="${slot}" height="${H}" fill="transparent"/>`;
+    });
+    el.innerHTML = s + '</svg>';
+    el.querySelectorAll('.colhit').forEach((rc) => {
+      const p = pts[+rc.dataset.i], col = el.querySelector(`.col[data-i="${rc.dataset.i}"]`);
+      const f = (ev) => { if (col) col.classList.add('hov'); showTip(`<b>${esc(fmt(p[key] || 0))}</b><span class="muted">${esc(p.label)}</span>${summary ? `<span class="tip-sum">${summary(p)}</span>` : ''}`, ev.clientX, ev.clientY); };
+      rc.addEventListener('pointermove', f); rc.addEventListener('pointerdown', f);
+      rc.addEventListener('pointerleave', () => { if (col) col.classList.remove('hov'); hideTip(); });
+    });
   }
 
   /** KPI tiles that double as the chart's metric switch, plus a table view of the same points.
