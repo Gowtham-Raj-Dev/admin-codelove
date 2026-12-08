@@ -187,4 +187,18 @@ window.ADMIN_CONFIG = {
 
   // IndexNow key (key file /<key>.txt is at every site's root). Used by "Ping IndexNow" (Bing, Yandex…; not Google).
   indexNowKey: '2c7c5ee4ac3ac04bee95a85d3a1eb7e2',
+
+  // AdMaven (#/admaven, admaven.js). The API key is NOT here (this repo is public): it is pasted on the AdMaven →
+  // Setup page and kept only in that browser's localStorage. zones = the lzcod id in each site's AdMaven script.
+  // floors = minimum CPM (USD) per country that AdMaven agreed to on 8 Dec 2026.
+  admaven: {
+    account: '907803',
+    since: '2026-12-08',
+    dash: 'https://publishers.ad-maven.com/statistics',
+    zones: [
+      { host: 'downloader.codelove.in', id: '1738974', format: 'Popunder + Floater' },
+      { host: 'models.codelove.in', id: '1738976', format: 'Popunder + Floater' },
+    ],
+    floors: { US: 2, IN: 0.5, BR: 0.5, HK: 1, SG: 1 },
+  },
 };
