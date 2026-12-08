@@ -196,7 +196,8 @@ window.ADMIN_CONFIG = {
     since: '2026-12-08',
     dash: 'https://publishers.ad-maven.com/statistics',
     zones: [
-      { host: 'downloader.codelove.in', id: '1738974', format: 'Popunder + Floater' },      { host: 'models.codelove.in', id: '1738976', format: 'Popunder + Floater' },
+      { host: 'downloader.codelove.in', id: '1738974', format: 'Popunder + Floater' },
+      { host: 'downloader.codelove.in', id: '1739101', format: 'Interstitial' },      { host: 'models.codelove.in', id: '1738976', format: 'Popunder + Floater' },
       { host: 'models.codelove.in', id: '1739100', format: 'Interstitial' },
     ],
     floors: { US: 2, IN: 0.5, BR: 0.5, HK: 1, SG: 1 },
