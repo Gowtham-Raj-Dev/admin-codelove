@@ -83,6 +83,8 @@ window.ADMIN_CONFIG = {
   // Tools: pages a browser can't read (CORS) and other websites' link status go through this proxy
   // (codeloveFetch, youtube-for-me/functions/src/codelove/fetch.ts), signed in as the owner.
   fetchProxy: 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveFetch',
+  // Adsterra stats proxy (youtube-for-me/functions/src/codelove/adsterra.ts): Adsterra's API has no CORS.
+  adsterraProxy: 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveAdsterra',
 
   // {link} in a mail for a source that is not a *.codelove.in host (hosts link to themselves).
   sourceLinks: {

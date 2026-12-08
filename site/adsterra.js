@@ -1,6 +1,6 @@
 /* Adsterra part of the Ads section (#/admaven/adsterra; also used by "All ads", Countries and Setup in admaven.js).
  *
- * Data: Adsterra Publisher API v3, called from the browser:
+ * Data: Adsterra Publisher API v3, through our codeloveAdsterra proxy (Adsterra sends no CORS headers):
  *   GET https://api3.adsterratools.com/publisher/stats.json?domain=<id>&start_date=YYYY-MM-DD&finish_date=YYYY-MM-DD&group_by=date|placement|country
  *   header X-API-Key: <token>     (token: Adsterra → Settings → API tab → Generate new token; valid 1 year)
  * Limits: 1,200 requests a minute, at most 5 stats requests at the same time; answers are cached 60 s on their side.
@@ -14,7 +14,7 @@
   const UNITS = AT.units || {};
   const SINCE = AT.since || '2026-12-08';
   const DASH = AT.dash || 'https://beta.publishers.adsterra.com/';
-  const API = 'https://api3.adsterratools.com/publisher/';
+  const PROXY = (window.ADMIN_CONFIG || {}).adsterraProxy || 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveAdsterra';
   const KEY = 'cl_at_key';
 
   const getKey = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
@@ -49,14 +49,22 @@
   async function stats(params, key = getKey()) {
     const qs = new URLSearchParams(params).toString();
     if (cache.has(qs)) return cache.get(qs);
+    // Adsterra sends no CORS headers, so the browser goes through the codeloveAdsterra Cloud Function
+    // (youtube-for-me/functions/src/codelove/adsterra.ts), signed in as the owner. The token rides along per call.
+    OWN.init();
+    const user = await OWN.authReady();
+    if (!user) throw new Error('Sign in to the admin first (Analytics → Sign in): Adsterra stats go through our own server, owner only.');
     await slot();
     let res;
     try {
-      res = await fetch(`${API}stats.json?${qs}`, { headers: { 'X-API-Key': key, Accept: 'application/json' }, cache: 'no-store' });
+      res = await fetch(`${PROXY}?p=stats&${qs}`, { headers: { Authorization: `Bearer ${await user.getIdToken()}`, 'X-Adsterra-Key': key }, cache: 'no-store' });
     } catch (e) {
-      throw new Error('Could not reach Adsterra from this browser (an ad blocker, the network, or Adsterra not allowing calls from admin.codelove.in). ' + e.message);
+      throw new Error('Could not reach the Adsterra proxy (network or ad blocker). ' + e.message);
     } finally { release(); }
-    if (res.status === 401 || res.status === 403) throw Object.assign(new Error('Adsterra did not accept the API token (wrong or expired). Make a new one on Setup.'), { badKey: true });
+    if (res.status === 404) throw new Error('The codeloveAdsterra function is not deployed yet.');
+    if (res.status === 401) throw new Error('Only the owner can see Adsterra stats: sign in with your own Google account.');
+    if (res.status === 400) throw Object.assign(new Error('That does not look like an Adsterra API token.'), { badKey: true });
+    if (res.status === 403) throw Object.assign(new Error('Adsterra did not accept the API token (wrong or expired). Make a new one on Setup.'), { badKey: true });
     if (res.status === 429) throw new Error('Adsterra says too many requests at once. Try again in a minute.');
     if (!res.ok) throw new Error(`Adsterra answered HTTP ${res.status}. Try again in a few minutes.`);
     const rows = normalize(await res.json());
@@ -196,7 +204,7 @@
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const v = form.key.value.trim();
-      if (v.length < 20 || /\s/.test(v)) { msg.textContent = 'That does not look like an Adsterra token.'; form.key.focus(); return; }
+      if (!/^[A-Za-z0-9_-]{16,80}$/.test(v)) { msg.textContent = 'That does not look like an Adsterra token.'; form.key.focus(); return; }
       cache.clear();
       if (await test(v)) { setKey(v); onChange('Adsterra token works and is saved.'); window.dispatchEvent(new Event('cl-am-key')); }
     });
