@@ -197,6 +197,7 @@ window.ADMIN_CONFIG = {
     dash: 'https://publishers.ad-maven.com/statistics',
     zones: [
       { host: 'downloader.codelove.in', id: '1738974', format: 'Popunder + Floater' },
+      { host: 'downloader.codelove.in', id: '1739100', format: 'Interstitial' },
       { host: 'models.codelove.in', id: '1738976', format: 'Popunder + Floater' },
     ],
     floors: { US: 2, IN: 0.5, BR: 0.5, HK: 1, SG: 1 },

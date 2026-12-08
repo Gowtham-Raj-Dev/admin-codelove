@@ -110,7 +110,7 @@
 
     paint(pageHead(EYEBROW, 'Earnings', `${esc(rangeText(R))} · ${ZONES.length} sites · account ${esc(AM.account || '')}`, dashBtn)
       + sinceNote(R)
-      + (empty ? `<div class="banner">${icon('info')}<div><b>No impressions in this range yet.</b> Ads count only on the live sites (not localhost), after the AdMaven script is pushed. ${ZONES.map((z) => esc(z.host.split('.')[0])).join(' and ')} use zones ${ZONES.map((z) => '<code>' + esc(z.id) + '</code>').join(', ')}.</div></div>` : '')
+      + (empty ? `<div class="banner">${icon('info')}<div><b>No impressions in this range yet.</b> Ads count only on the live sites (not localhost), after the AdMaven script is pushed. Zones: ${ZONES.map((z) => `${esc(z.host.split('.')[0])} ${esc(z.format || '')} <code>${esc(z.id)}</code>`).join(', ')}.</div></div>` : '')
       + `<div class="stat-grid">
           ${tile('Revenue', usd(c.rev), deltaHtml(c.rev, p.rev))}
           ${tile('Impressions', num(c.imp), deltaHtml(c.imp, p.imp))}
