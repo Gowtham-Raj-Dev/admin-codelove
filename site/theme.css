@@ -234,3 +234,11 @@ td { padding-top: 11px; padding-bottom: 11px; }
 .chip { border-radius: 999px; }
 .chip[aria-pressed="true"] { background: var(--accent); border-color: transparent; color: #fff; }
 .chip[aria-pressed="true"] .chip-n { background: rgba(255, 255, 255, .25); color: #fff; }
+
+/* "Google" group (GA4 + Search + AdSense in one rail item, app.js GROUPS) */
+.rail-ic > svg:first-child, .panel-ic > svg:first-child { width: 21px; height: 21px; }
+.panel-sub { display: flex; align-items: center; gap: 8px; margin-top: 16px; }
+.panel-sub:first-of-type { margin-top: 0; }
+.panel-sub-ic { display: inline-grid; place-items: center; width: 16px; height: 16px; }
+.panel-sub-ic .ic, .panel-sub-ic .logo-img { width: 15px; height: 15px; }
+.panel-sub .nav-dot { margin-left: auto; width: 7px; height: 7px; }

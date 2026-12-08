@@ -154,6 +154,9 @@
       <div class="stat"><span class="stat-label">Stopped coming</span><span class="stat-value">${num(people.filter((p) => p.status === 'inactive').length)}</span><span class="stat-sub">no visit in 30 days</span></div>
     </div>`);
 
+    await newSignupsCard(raw, host, hideMe);
+    if (!alive()) return;
+
     // signed-in people per day in the range
     const perDay = [];
     eachDay(R.start, R.end, (d, dt) => {
@@ -220,6 +223,29 @@
         { key: 'sec', label: 'Time', num: true, fmt: dur },
       ], Object.values(by), { sort: 'people' });
     }
+  }
+
+  // New sign-ups: accounts first seen in the last NEW_DAYS days, newest first. "First seen" is the Firebase account
+  // creation time from the imported lists (au/) or, for people the tracker saw, their first signed-in visit (u/).
+  const NEW_DAYS = 14;
+  async function newSignupsCard(raw, host, hideMe) {
+    const [docs, wlog] = await Promise.all([getAuthDocs().catch(() => []), getWelcomeLog()]);
+    const wby = {};
+    wlog.forEach((x) => { const e = String(x.e || '').toLowerCase(); if (!wby[e] || x.at > wby[e].at) wby[e] = x; });
+    const since = Date.now() - NEW_DAYS * 864e5;
+    const list = mergeEmails(docs, raw)
+      .filter((p) => p.first >= since && !(hideMe && p.me) && (!host || p.srcs.has(host)))
+      .map((p) => ({ ...p, welcome: wby[p.em] || null, welcomeAt: (wby[p.em] && wby[p.em].at) || 0 }));
+    const card = el('section', 'card', `<div class="card-head"><h2>New sign-ups</h2><span class="note">last ${NEW_DAYS} days · ${num(list.length)} ${list.length === 1 ? 'person' : 'people'} · newest first</span></div><div class="tbl"></div>
+      <p class="note">Signed up = when the account was made (from the imported Firebase lists), or the first signed-in visit the tracker saw. Import the users file on <a href="${CL.link({ src: 'usr', tab: 'emails' })}">Emails</a> to catch sign-ups that haven't come back yet.</p>`);
+    app.append(card);
+    table($('.tbl', card), [
+      { key: 'name', label: 'Person', html: (p) => personCell({ ...p, pv: '', id: p.em }) },
+      { key: 'sitesText', label: 'Site', html: (p) => `<span class="u-sites">${p.srcList.map(srcChip).join('')}</span>` },
+      { key: 'first', label: 'Signed up', num: true, html: (p) => `<span title="${esc(when(p.first))}">${esc(ago(p.first))}</span>` },
+      { key: 'provText', label: 'Login with', html: (p) => esc(p.provText || '–') },
+      { key: 'welcomeAt', label: 'Welcome mail', num: true, html: (p) => (p.welcome ? `<span class="pill good" title="${esc(p.welcome.s || '')}">Sent ${esc(ago(p.welcome.at))}</span>` : '<span class="muted">Not sent</span>') },
+    ], list, { sort: 'first', pageSize: 20 });
   }
 
   // ---------- regular visitors (everyone, signed in or not) ----------
@@ -536,7 +562,9 @@
   // mt/{host_with_underscores} = { on, s, b, n, l, at }. t.js asks codeloveWelcome when it sees a new account on a site;
   // the function sends this mail once per person per site, only if "on".
   const WELCOME_API = ADMIN.welcomeApi || '';
-  const welcomeSites = () => [...new Set(Object.values(AUTH).map((l) => (isHost(l) ? l : LINKS[l] ? new URL(LINKS[l]).hostname : '')).filter((h) => h && h.endsWith('codelove.in') && !HIDDEN.has(h)))];
+  // Only sites with a login (config loginSites); without the list, every auth project's site.
+  const welcomeSites = () => (ADMIN.loginSites || [...new Set(Object.values(AUTH).map((l) => (isHost(l) ? l : LINKS[l] ? new URL(LINKS[l]).hostname : '')))])
+    .filter((h) => h && h.endsWith('codelove.in') && !HIDDEN.has(h));
   const mtKey = (host) => host.replace(/\./g, '_');
   function defaultWelcome(host) {
     const name = siteName(host);
@@ -553,7 +581,7 @@
       return r.ok ? ((await r.json()).sent || []).filter((x) => x.ok) : [];
     } catch { return []; }
   }
-  async function welcomeCard(wlog) {
+  async function welcomeCard(wlog, people = []) {
     const sites = welcomeSites();
     const docs = {};
     try { (await OWN.db().collection('mt').get()).forEach((d) => (docs[d.id] = d.data())); } catch { /* rules not deployed yet */ }
@@ -570,7 +598,21 @@
           <label class="em-field"><span>Subject</span><input type="text" class="wm-s" maxlength="200" value="${esc(t.s)}"></label>
           <label class="em-field"><span>Message</span><textarea class="wm-b" rows="10" maxlength="5000">${esc(t.b)}</textarea></label>
           <div class="em-actions"><button type="button" class="btn primary sm wm-save">Save</button><button type="button" class="btn sm wm-reset">Reset to default</button><span class="note wm-st"></span></div>
-        </div></div>`; }).join('')}</div>`);
+        </div></div>`; }).join('')}</div>
+      <div class="card-head" style="margin-top:18px"><h2>Welcome mails sent</h2><span class="note">${num(wlog.length)} in all · newest first</span></div>
+      <div class="tbl wm-sent"></div>`);
+    // who got a welcome mail: from the codeloveWelcome log ({ e, site, at, s }), names from the people lists
+    const byEm = new Map(people.map((p) => [p.em, p]));
+    const sentRows = wlog.map((x) => {
+      const p = byEm.get(String(x.e || '').toLowerCase()) || { em: String(x.e || ''), nm: '', ph: '' };
+      return { ...p, em: p.em || x.e, site: x.site || '', at: x.at || 0, subj: x.s || '', name: `${p.nm || ''} ${x.e || ''}` };
+    });
+    table($('.wm-sent', card), [
+      { key: 'name', label: 'Person', html: (r) => `<span class="u-person"><span class="acct-av-sm">${avatar(r)}</span><span class="u-txt"><b>${esc(r.nm || r.em)}</b><span class="note">${esc(r.em)}</span></span></span>` },
+      { key: 'site', label: 'Site', html: (r) => (r.site ? siteChip(r.site) : '–') },
+      { key: 'at', label: 'Sent', num: true, html: (r) => `<span title="${esc(when(r.at))}">${esc(when(r.at))}</span>` },
+      { key: 'subj', label: 'Subject', html: (r) => esc(r.subj || '–') },
+    ], sentRows, { sort: 'at', search: sentRows.length > 8 ? 'Search name, email or site' : '', pageSize: 25 });
     const save = async (row, st) => {
       const h = row.dataset.h, on = $('.wm-on', row).checked;
       const doc = { on, s: $('.wm-s', row).value.trim().slice(0, 200), b: $('.wm-b', row).value.slice(0, 5000), n: siteName(h), l: siteLink(h), at: Date.now() };
@@ -644,7 +686,7 @@
       } catch (err) { st.textContent = `Import failed: ${err.message}`; }
     });
 
-    if (WELCOME_API) app.append(await welcomeCard(wlog));
+    if (WELCOME_API) app.append(await welcomeCard(wlog, all));
     if (!alive() || !people.length) return;
 
     // by source

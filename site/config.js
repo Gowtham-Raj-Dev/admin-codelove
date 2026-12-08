@@ -100,6 +100,9 @@ window.ADMIN_CONFIG = {
     'video-maker-e4002': 'videomaker.codelove.in',
     'codelove-analytics': 'Admin / Webly',
   },
+  // Sites where people can make an account (sign in with email or Google). Only these show under
+  // "Auto welcome mail": 3D Models and Video Maker have no login, so a welcome mail can never go out there.
+  loginSites: ['linkinbio.codelove.in', 'minisites.codelove.in', 'utubeflow.codelove.in', 'webly.codelove.in'],
   // Sites left out of Users → Emails (people seen there by the tracker are not shown either).
   emailsHidden: ['downloader.codelove.in'],
 
@@ -202,5 +205,7 @@ window.ADMIN_CONFIG = {
       { host: 'downloader.codelove.in', id: '1739102', format: 'LightBox' },      { host: 'models.codelove.in', id: '1738976', format: 'Pop' },
     ],
     floors: { US: 2, IN: 0.5, BR: 0.5, HK: 1, SG: 1 },
+    // Day the AdMaven ads went live on each site (IST). "Before vs after ads" compares traffic around it.
+    started: { 'models.codelove.in': '2026-12-08', 'downloader.codelove.in': '2026-12-08' },
   },
 };

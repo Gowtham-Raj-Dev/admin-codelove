@@ -20,10 +20,10 @@
     { src: 'comm', tabLabel: 'Community', title: 'Community', ic: 'chat', items: [['overview', 'Inbox', 'chat'], ['sites', 'By site', 'globe']] },
     { src: 'usr', tabLabel: 'Users', title: 'Users', ic: 'person', items: [['overview', 'Signed-in people', 'person'], ['emails', 'Emails', 'mail'], ['regular', 'Regular visitors', 'history'], ['searches', 'What they search', 'search']] },
     { src: 'own', tabLabel: 'Analytics', title: 'CodeLove Analytics', ic: 'heart', items: [['overview', 'Overview', 'overview'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live'], ['tracker', 'Tracker', 'code']] },
-    { src: 'ga', tabLabel: 'Google Analytics', title: 'Google Analytics', ic: 'bars', items: [['overview', 'Overview', 'overview'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live']] },
-    { src: 'gsc', tabLabel: 'Google Search', title: 'Google Search', ic: 'search', items: [['overview', 'Keywords', 'key'], ['pages', 'Pages', 'pages'], ['index', 'Index status', 'task'], ['missing', 'Not showing', 'eyeoff']] },
-    { src: 'ads', tabLabel: 'AdSense', title: 'AdSense', ic: 'coin', items: [['overview', 'Overview', 'overview'], ['sites', 'Sites & approval', 'verified'], ['setup', 'Setup', 'setup']] },
-    { src: 'am', tabLabel: 'AdMaven', title: 'AdMaven', ic: 'trend', items: [['overview', 'Earnings', 'overview'], ['countries', 'Countries', 'globe'], ['setup', 'Setup', 'setup']] },
+    { src: 'ga', group: 'google', tabLabel: 'Google Analytics', title: 'Google Analytics', ic: 'bars', items: [['overview', 'Overview', 'overview'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live']] },
+    { src: 'gsc', group: 'google', tabLabel: 'Google Search', title: 'Google Search', ic: 'search', items: [['overview', 'Keywords', 'key'], ['pages', 'Pages', 'pages'], ['index', 'Index status', 'task'], ['missing', 'Not showing', 'eyeoff']] },
+    { src: 'ads', group: 'google', tabLabel: 'AdSense', title: 'AdSense', ic: 'coin', items: [['overview', 'Overview', 'overview'], ['sites', 'Sites & approval', 'verified'], ['setup', 'Setup', 'setup']] },
+    { src: 'am', tabLabel: 'AdMaven', title: 'AdMaven', ic: 'trend', items: [['overview', 'Earnings', 'overview'], ['impact', 'Before vs after ads', 'trend'], ['countries', 'Countries', 'globe'], ['setup', 'Setup', 'setup']] },
     { src: 'gm', tabLabel: 'Games', title: 'Game Revenue', ic: 'game', items: [['overview', 'Overview', 'overview'], ['top', 'Most played', 'trend'], ['new', 'New games', 'addlink'], ['entry', 'Enter revenue', 'coin']] },
     { src: 'tools', tabLabel: 'Tools', title: 'Tools', ic: 'tool', items: [['overview', 'Site health', 'health'], ['uptime', 'Uptime', 'uptime'], ['checker', 'Page checker', 'fact'], ['broken', 'Broken links', 'linkoff'], ['ranks', 'Rank tracker', 'trend'], ['speed', 'PageSpeed', 'gauge'], ['utm', 'UTM link builder', 'addlink'], ['links', 'Quick links', 'bookmarks']] },
   ];
@@ -32,6 +32,7 @@
   const itemIcon = (src, tab, ic) => (src === 'tools' && tab === 'speed' ? CL.logo('speed', 'item-logo') : '') || icon(ic);
   // Last sub-page opened in each section, so going back to a tab returns to where you were.
   const lastTab = {};
+  const lastGroupSrc = {}; // group -> member section last opened (the "Google" rail item returns there)
   const BASE = { own: '#', ga: '#/ga', gsc: '#/search', rep: '#/reports', ads: '#/adsense', tools: '#/tools', comm: '#/community', usr: '#/users', gm: '#/games', am: '#/admaven' };
   const SECTION = { own: () => OWN, ga: () => GA, gsc: () => GSC, rep: () => REP, ads: () => ADS, tools: () => TOOLS, comm: () => COMM, usr: () => USERS, gm: () => GAMES, am: () => ADMAVEN };
 
@@ -58,7 +59,7 @@
     else if (src === 'rep') { for (const t of ['daily', 'history', 'view', 'compare']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'usr') { for (const t of ['emails', 'regular', 'searches']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'gm') { for (const t of ['top', 'new', 'entry']) if (path.startsWith('/' + t)) tab = t; }
-    else if (src === 'am') { for (const t of ['countries', 'setup']) if (path.startsWith('/' + t)) tab = t; }
+    else if (src === 'am') { for (const t of ['countries', 'setup', 'impact']) if (path.startsWith('/' + t)) tab = t; }
     if (site) site = site.toLowerCase().replace(/[^a-z0-9.-]/g, '') || null;
     return { src, tab, site, params };
   }
@@ -87,29 +88,50 @@
   const SEC_COLOR = { rep: '#6366f1', comm: '#8b5cf6', own: '#ec4899', ga: '#f59e0b', gsc: '#22c55e', ads: '#3b82f6', tools: '#14b8a6', usr: '#0ea5e9', gm: '#ef4444', am: '#a855f7' };
   const SHORT = { rep: 'Home', comm: 'Inbox', usr: 'Users', own: 'Analytics', ga: 'GA4', gsc: 'Search', ads: 'AdSense', tools: 'Tools', gm: 'Games', am: 'AdMaven' };
   const SEC_INFO = { rep: 'Every site at a glance', comm: 'Messages from your sites', usr: 'People who signed in', own: 'Our own visitor tracker', ga: 'Google Analytics 4', gsc: 'Search Console', ads: 'Earnings & approval', tools: 'Checks & helpers', gm: 'VOLTARC plays & earnings', am: 'Ad earnings on downloader & models' };
+  // GA4, Search Console and AdSense share one rail item, "Google"; its panel lists the pages of all three.
+  const GOOGLE_G = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.8-2.1 5.1-4.4 6.7v5.5h7.1c4.2-3.8 6.6-9.5 6.6-16.2z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.5v5.7C8.1 41.1 15.5 46 24 46z"/><path fill="#FBBC05" d="M11.8 28.3c-.4-1.3-.7-2.8-.7-4.3s.3-2.9.7-4.3V14H4.5C3 17 2.1 20.4 2.1 24s.9 7 2.4 10l7.3-5.7z"/><path fill="#EA4335" d="M24 10.7c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.5 2 8.1 6.9 4.5 14l7.3 5.7c1.7-5.2 6.5-9 12.2-9z"/></svg>';
+  const GROUPS = { google: { title: 'Google', short: 'Google', info: 'GA4 · Search · AdSense', color: '#4285F4' } };
+  const navItems = (g) => g.items.map(([tab, label, ic]) => {
+    const on = state.src === g.src && (state.tab === tab || (tab === 'history' && (state.tab === 'view' || state.tab === 'compare')));
+    const badge = g.src === 'own' && tab === 'live'
+      ? '<span class="nav-count" data-live-count hidden></span>'
+      : g.src === 'comm' && tab === 'overview'
+        ? '<span class="nav-count" data-comm-open hidden></span>'
+        : '';
+    return `<a href="${link({ src: g.src, tab, site: tab === 'tracker' ? null : state.site })}" class="nav-item${on ? ' on' : ''}"${on ? ' aria-current="page"' : ''}>${itemIcon(g.src, tab, ic)}<span>${label}</span>${badge}</a>`;
+  }).join('');
   function renderNav() {
     const g = NAV.find((x) => x.src === state.src) || NAV[0];
+    const grp = g.group ? GROUPS[g.group] : null;
     const st = srcState(g.src);
+    const seen = new Set();
     const rail = NAV.map((x) => {
+      if (x.group) {
+        if (seen.has(x.group)) return '';
+        seen.add(x.group);
+        const G = GROUPS[x.group], members = NAV.filter((y) => y.group === x.group), cur = g.group === x.group;
+        const bad = members.map((y) => srcState(y.src)).find((s) => s && s[0] !== 'on');
+        // the group opens on the member you used last
+        const to = members.find((y) => y.src === lastGroupSrc[x.group]) || members[0];
+        return `<a href="${link({ src: to.src, tab: lastTab[to.src] || 'overview', site: state.site })}" class="rail-item${cur ? ' on' : ''}" style="--c:${G.color}" title="${esc(G.title)}: ${esc(members.map((y) => y.title).join(', '))}"${cur ? ' aria-current="true"' : ''}>
+          <span class="rail-ic has-logo">${GOOGLE_G}${bad ? `<i class="rail-dot ${bad[0]}"></i>` : ''}</span><span class="rail-label">${G.short}</span></a>`;
+      }
       const cur = x.src === g.src, s = srcState(x.src);
       const badge = x.src === 'comm' ? '<span class="rail-badge" data-comm-open hidden></span>' : x.src === 'own' ? '<span class="rail-badge live" data-live-count hidden></span>' : '';
       return `<a href="${link({ src: x.src, tab: lastTab[x.src] && lastTab[x.src] !== 'view' && lastTab[x.src] !== 'compare' ? lastTab[x.src] : 'overview', site: state.site })}" class="rail-item${cur ? ' on' : ''}" style="--c:${SEC_COLOR[x.src]}" title="${esc(x.title)}${s ? ' · ' + esc(s[1]) : ''}"${cur ? ' aria-current="true"' : ''}>
         <span class="rail-ic${CL.logo(x.src) ? ' has-logo' : ''}">${groupIcon(x)}${s && s[0] !== 'on' ? `<i class="rail-dot ${s[0]}"></i>` : ''}</span><span class="rail-label">${SHORT[x.src]}</span>${badge}</a>`;
     }).join('');
-    const items = g.items.map(([tab, label, ic]) => {
-      const on = state.tab === tab || (tab === 'history' && (state.tab === 'view' || state.tab === 'compare'));
-      const badge = g.src === 'own' && tab === 'live'
-        ? '<span class="nav-count" data-live-count hidden></span>'
-        : g.src === 'comm' && tab === 'overview'
-          ? '<span class="nav-count" data-comm-open hidden></span>'
-          : '';
-      return `<a href="${link({ src: g.src, tab, site: tab === 'tracker' ? null : state.site })}" class="nav-item${on ? ' on' : ''}"${on ? ' aria-current="page"' : ''}>${itemIcon(g.src, tab, ic)}<span>${label}</span>${badge}</a>`;
-    }).join('');
+    const lists = grp
+      ? NAV.filter((y) => y.group === g.group).map((y) => { const s = srcState(y.src); return `<div class="panel-label panel-sub"><span class="panel-sub-ic">${groupIcon(y)}</span>${esc(y.title)}${s ? `<i class="nav-dot ${s[0]}" title="${esc(s[1])}"></i>` : ''}</div>
+          <nav class="panel-list" aria-label="${esc(y.title)} pages">${navItems(y)}</nav>`; }).join('')
+      : `<div class="panel-label">${g.src === 'tools' ? 'Tools' : 'Pages'}</div>
+        <nav class="panel-list" aria-label="${esc(g.title)} pages">${navItems(g)}</nav>`;
     $('#nav').innerHTML = `<div class="rail" role="navigation" aria-label="Sections">${rail}</div>
-      <div class="panel" style="--c:${SEC_COLOR[g.src]}">
-        <div class="panel-head"><span class="panel-ic${CL.logo(g.src) ? ' has-logo' : ''}">${groupIcon(g)}</span><div class="panel-t"><b>${esc(g.title)}</b><span>${st ? `<i class="nav-dot ${st[0]}"></i>${esc(st[1])}` : esc(SEC_INFO[g.src] || '')}</span></div></div>
-        <div class="panel-label">${g.src === 'tools' ? 'Tools' : 'Pages'}</div>
-        <nav class="panel-list" aria-label="${esc(g.title)} pages">${items}</nav>
+      <div class="panel" style="--c:${grp ? grp.color : SEC_COLOR[g.src]}">
+        ${grp
+          ? `<div class="panel-head"><span class="panel-ic has-logo">${GOOGLE_G}</span><div class="panel-t"><b>${esc(grp.title)}</b><span>${esc(grp.info)}</span></div></div>`
+          : `<div class="panel-head"><span class="panel-ic${CL.logo(g.src) ? ' has-logo' : ''}">${groupIcon(g)}</span><div class="panel-t"><b>${esc(g.title)}</b><span>${st ? `<i class="nav-dot ${st[0]}"></i>${esc(st[1])}` : esc(SEC_INFO[g.src] || '')}</span></div></div>`}
+        ${lists}
         ${state.site ? `<div class="panel-site"><span class="panel-label">Showing</span><a href="${link({ src: g.src, tab: state.tab === 'view' || state.tab === 'compare' ? 'overview' : state.tab, site: null })}" class="panel-site-chip" title="Show all sites">${favicon(state.site)}<span>${esc(siteName(state.site))}</span>${icon('x')}</a></div>` : ''}
       </div>`;
   }
@@ -132,7 +154,7 @@
     const tools = state.src === 'tools', toolsNoSite = tools && !['overview', 'speed', 'checker', 'broken', 'ranks'].includes(state.tab);
     const commSites = state.src === 'comm' && state.tab === 'sites';
     const gmEntry = state.src === 'gm' && state.tab === 'entry';
-    const amSetup = state.src === 'am' && state.tab === 'setup';
+    const amSetup = state.src === 'am' && (state.tab === 'setup' || state.tab === 'impact');
     rb.disabled = state.tab === 'live' || state.tab === 'tracker' || repOther || adsOther || gmEntry || amSetup || state.src === 'comm' || (tools && state.tab !== 'ranks');
     rb.title = rb.disabled ? (repOther ? 'Saved reports keep the range they were made with' : 'This page is not date based') : '';
     sb.innerHTML = `${state.site ? favicon(state.site) : icon('globe')}<span class="dd-text"><b>${esc(state.site || 'All sites')}</b></span>${icon('chev')}`;
@@ -271,6 +293,8 @@
     const prev = state;
     state = parse();
     lastTab[state.src] = state.tab;
+    const navEntry = NAV.find((x) => x.src === state.src);
+    if (navEntry && navEntry.group) lastGroupSrc[navEntry.group] = state.src;
     if (prev.src !== state.src) delete $('#app').dataset.filled; // don't dim one section's page while the other loads
     document.body.dataset.src = state.src;
     renderNav(); renderFilters(); renderAccount();

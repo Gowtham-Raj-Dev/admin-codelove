@@ -8,7 +8,7 @@
  * The API only reads reports. Placements, ad formats and payouts are managed in the AdMaven dashboard. */
 (() => {
   'use strict';
-  const { $, num, compact, esc, icon, pageHead, loading, paint, table, kpiChart, deltaHtml, eachDay, rangeText } = CL;
+  const { $, $$, num, compact, esc, icon, pageHead, loading, paint, table, kpiChart, deltaHtml, eachDay, rangeText } = CL;
   const AM = (window.ADMIN_CONFIG || {}).admaven || {};
   const ZONES = AM.zones || [];
   const FLOORS = AM.floors || {};
@@ -229,9 +229,98 @@
     });
   }
 
+  // ---------- before vs after ads (our own tracker, Firestore d/{day}_{host}) ----------
+  // Compares each site's traffic in the BEFORE_DAYS full days before its ads went live (admaven.started) with the
+  // days since. The start day itself is left out of both averages (ads went live partway through it), and so is
+  // today (not over yet), so only full days are compared.
+  const STARTED = AM.started || {};
+  const BEFORE_DAYS = 28;
+  const dayCache = new Map();
+  async function loadDays(host, from, to) {
+    const key = host.replace(/\./g, '_'), db = OWN.db(), want = [];
+    eachDay(from, to, (d) => { if (!dayCache.has(d + key)) want.push(d); });
+    await Promise.all(want.map((d) => db.collection('d').doc(`${d}_${key}`).get().then((s) => dayCache.set(d + key, s.exists ? (s.data().t || {}) : null))));
+    const out = {};
+    eachDay(from, to, (d) => { out[d] = dayCache.get(d + key) || null; });
+    return out;
+  }
+  const IMPACT = [
+    { k: 'u', label: 'Visitors', fmt: (v) => num(v), better: 'up' },
+    { k: 'v', label: 'Page views', fmt: (v) => num(v), better: 'up' },
+    { k: 's', label: 'Visits', fmt: (v) => num(v), better: 'up' },
+    { k: 'n', label: 'New visitors', fmt: (v) => num(v), better: 'up' },
+    { k: 'ppv', label: 'Pages per visit', fmt: (v) => (v ? v.toFixed(2) : '–'), better: 'up', ratio: ['v', 's'] },
+    { k: 'tpv', label: 'Time per visit', fmt: (v) => (v ? CL.dur(v) : '–'), better: 'up', ratio: ['sec', 's'] },
+  ];
+  function avg(days, map) {
+    const t = { u: 0, v: 0, s: 0, n: 0, sec: 0 };
+    let n = 0;
+    for (const d of days) { const x = map[d]; n++; if (x) for (const k in t) t[k] += Number(x[k]) || 0; }
+    const out = {};
+    for (const m of IMPACT) out[m.k] = m.ratio ? (t[m.ratio[1]] ? t[m.ratio[0]] / t[m.ratio[1]] : 0) : n ? t[m.k] / n : 0;
+    return { ...out, days: n };
+  }
+  async function viewImpact(alive) {
+    const hosts = [...new Set(ZONES.map((z) => z.host))].filter((h) => STARTED[h]);
+    let host = CL.store.get('cl_am_impact') || 'models.codelove.in';
+    if (!hosts.includes(host)) host = hosts[0];
+    if (!host) { paint(pageHead(EYEBROW, 'Before vs after ads', 'Set admaven.started in config.js.'), false); return; }
+    const start = STARTED[host];
+    const today = CL.iso(CL.istToday());
+    const from = CL.iso(CL.addDays(CL.parseIso(start), -BEFORE_DAYS));
+    const map = await loadDays(host, from, today);
+    if (!alive()) return;
+    const before = [], after = [];
+    eachDay(from, today, (d) => { if (d < start) before.push(d); else if (d > start && d < today) after.push(d); });
+    const b = avg(before, map), a = avg(after, map), t = avg([today], map), s = avg([start], map);
+    const change = (m, x, y) => {
+      if (!y || !x) return '<span class="muted">–</span>';
+      const ch = (x - y) / y, good = m.better === 'up' ? ch >= 0 : ch <= 0;
+      return `<span class="delta ${Math.abs(ch) < 0.005 ? '' : good ? 'up' : 'down'}">${ch > 0 ? '▲' : ch < 0 ? '▼' : ''} ${Math.abs(ch * 100).toFixed(1)}%</span>`;
+    };
+    const firstFull = CL.iso(CL.addDays(CL.parseIso(start), 1));
+    paint(pageHead(EYEBROW, 'Before vs after ads', `${esc(host)} · ads live since ${esc(CL.fmtDate(start))} · from our own tracker`)
+      + `<div class="chips" role="group" aria-label="Site">${hosts.map((h) => `<button type="button" class="chip" data-h="${esc(h)}" aria-pressed="${h === host}">${CL.favicon(h)} ${esc(h)}</button>`).join('')}</div>`
+      + (after.length ? '' : `<div class="banner">${icon('info')}<div>No full day with ads yet. The first full day is <b>${esc(CL.fmtDate(firstFull))}</b>; until then the table shows the start day and today so far next to the average day before.</div></div>`)
+      + `<section class="card"><div class="card-head"><h2>Average day</h2><span class="note">before: ${num(b.days)} days (${esc(CL.fmtDate(before[0]))} – ${esc(CL.fmtDate(before[before.length - 1]))}) · after: ${num(a.days)} full ${a.days === 1 ? 'day' : 'days'}</span></div>
+        <div class="table-wrap"><table><thead><tr><th>Metric</th><th class="num">Before ads</th><th class="num">After ads</th><th class="num">Change</th><th class="num">Start day ${esc(CL.fmtDate(start))}</th><th class="num">Today so far</th></tr></thead><tbody>
+        ${IMPACT.map((m) => `<tr><td>${esc(m.label)}</td><td class="num">${m.fmt(b[m.k])}</td><td class="num">${a.days ? m.fmt(a[m.k]) : '–'}</td><td class="num">${a.days ? change(m, a[m.k], b[m.k]) : '–'}</td><td class="num">${m.fmt(s[m.k])}</td><td class="num">${m.fmt(t[m.k])}</td></tr>`).join('')}
+        </tbody></table></div>
+        <p class="note">Visitors, page views, visits and new visitors are per day. Pages and time per visit are for the whole period. Watch these after the ads: fewer visitors, fewer pages per visit or less time per visit means the ads are pushing people away.</p></section>`);
+    $$('.chip[data-h]', app).forEach((c) => c.addEventListener('click', () => { CL.store.set('cl_am_impact', c.dataset.h); viewImpact(alive); }));
+
+    const pts = [];
+    eachDay(from, today, (d, dt) => {
+      const x = map[d] || {};
+      const sv = Number(x.s) || 0;
+      pts.push({ iso: d, label: `${dt.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}${d === start ? ' · ads start' : d > start ? ' · with ads' : ''}`, short: dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+        u: Number(x.u) || 0, v: Number(x.v) || 0, ppv: sv ? (Number(x.v) || 0) / sv : 0, tpv: sv ? (Number(x.sec) || 0) / sv : 0 });
+    });
+    app.append(kpiChart({
+      storeKey: 'cl_am_impact_metric', unit: 'day', pts,
+      summary: (x) => `${num(x.u)} visitors · ${num(x.v)} views${x.tpv ? ` · ${CL.dur(x.tpv)} per visit` : ''}`,
+      note: `Ads went live on ${esc(CL.fmtDate(start))}. Days after it are marked "with ads" in the tooltip.`,
+      metrics: [
+        { k: 'u', label: a.days ? 'Visitors with ads' : 'Visitors before ads', value: num(a.days ? a.u : b.u) + '/day', delta: a.days ? change(IMPACT[0], a.u, b.u) : '', fmt: num, axis: compact },
+        { k: 'v', label: a.days ? 'Page views with ads' : 'Page views before ads', value: num(a.days ? a.v : b.v) + '/day', delta: a.days ? change(IMPACT[1], a.v, b.v) : '', fmt: num, axis: compact },
+        { k: 'ppv', label: 'Pages per visit', value: (a.days ? a.ppv : b.ppv).toFixed(2), fmt: (v) => v.toFixed(2), axis: (v) => v.toFixed(1) },
+        { k: 'tpv', label: 'Time per visit', value: CL.dur(a.days ? a.tpv : b.tpv), fmt: (v) => CL.dur(v), axis: (v) => CL.dur(v) },
+      ],
+    }));
+  }
+
   // ---------- route ----------
   async function route({ R, alive, tab }) {
     if (tab === 'setup') return viewSetup(alive);
+    if (tab === 'impact') {
+      OWN.init();
+      const user = await OWN.authReady();
+      if (!alive()) return;
+      if (!user) return OWN.viewSignIn();
+      loading('Loading traffic…');
+      try { await viewImpact(alive); } catch (e) { if (alive()) paint(`<div class="error">${icon('alert')}<div><b>Couldn't load traffic.</b><br>${esc(e.message)}</div></div>`, false); }
+      return;
+    }
     if (!getKey()) return viewNoKey(tab === 'countries' ? 'Countries' : 'Earnings');
     loading('Loading AdMaven…');
     try {
