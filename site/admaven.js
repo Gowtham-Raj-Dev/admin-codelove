@@ -25,8 +25,9 @@
   const AT = window.ADSTERRA;
   const app = $('#app');
 
-  const getKey = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
-  const setKey = (k) => { try { if (k) localStorage.setItem(KEY, k); else localStorage.removeItem(KEY); } catch {} };
+  // kept in Firestore keys/ads (owner only) + this browser, so every signed-in device has it (see ADKEYS in adsterra.js)
+  const getKey = () => ADKEYS.get(KEY);
+  const setKey = (k) => ADKEYS.push(KEY, k);
   const usd = (v) => '$' + (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: v && Math.abs(v) < 1 ? 3 : 2 });
   const cpm = (rev, imp) => (imp ? (rev / imp) * 1000 : 0);
   let regionNames = null;
@@ -90,7 +91,7 @@
 
   function viewNoKey(title) {
     paint(pageHead(EYEBROW, title, 'Connect your AdMaven API key to see earnings here.', dashBtn)
-      + `<div class="banner warn">${icon('key')}<div><b>No API key yet.</b> In AdMaven open Settings → <b>API Key</b>, copy it and paste it on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>. It stays in this browser only.</div></div>`, false);
+      + `<div class="banner warn">${icon('key')}<div><b>No API key yet.</b> In AdMaven open Settings → <b>API Key</b>, copy it and paste it on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>. Saved once, it works on every device you sign in on.</div></div>`, false);
   }
 
   async function viewOverview(R, alive) {
@@ -260,6 +261,7 @@
   function viewSetup(alive) {
     const k = getKey();
     paint(pageHead(EYEBROW, 'Setup', 'AdMaven API key, Adsterra API token, zones, and what the APIs can and cannot do.', dashBtn)
+      + (OWN.user() ? '' : `<div class="banner warn">${icon('key')}<div><b>Not signed in.</b> Keys you save now stay in this browser only. Sign in (Analytics → Sign in) first, and they are saved for every device, your phone too.</div></div>`)
       + `<div class="grid2">
         <section class="card">
           <div class="card-head"><h2>AdMaven API key</h2>${k ? '<span class="pill good">Saved</span>' : '<span class="pill">Not set</span>'}</div>
@@ -271,7 +273,7 @@
               <span class="note am-msg" role="status"></span>
             </div>
           </form>
-          <p class="note">Find it in AdMaven → Settings → <b>API Key</b>. It is kept only in this browser (localStorage), never in the admin repo, so paste it once on each computer you use.</p>
+          <p class="note">Find it in AdMaven → Settings → <b>API Key</b>. Saved in your private Firestore (owner only), so it works on every device you sign in on. Never in the public admin repo.</p>
         </section>
         ${AT.setupCard()}
       </div>
@@ -318,11 +320,11 @@
       const v = form.key.value.trim();
       if (!/^[a-f0-9]{32,128}$/i.test(v)) { msg.textContent = 'That does not look like an AdMaven key (a long hex string).'; form.key.focus(); return; }
       cache.clear();
-      if (await test(v)) { setKey(v); viewSetup(alive); const m = $('.am-msg', app); if (m) m.textContent = 'Key works and is saved.'; window.dispatchEvent(new Event('cl-am-key')); }
+      if (await test(v)) { const all = await setKey(v); viewSetup(alive); const m = $('.am-msg', app); if (m) m.textContent = all ? 'Key works and is saved for all your devices.' : 'Key works and is saved in this browser. Sign in to keep it on all your devices.'; window.dispatchEvent(new Event('cl-am-key')); }
     });
     form.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return;
-      if (b.dataset.act === 'forget') { setKey(''); cache.clear(); viewSetup(alive); window.dispatchEvent(new Event('cl-am-key')); return; }
+      if (b.dataset.act === 'forget') { await setKey(''); cache.clear(); viewSetup(alive); window.dispatchEvent(new Event('cl-am-key')); return; }
       cache.clear();
       if (await test(getKey())) msg.textContent = 'Saved key works.';
     });
@@ -412,6 +414,8 @@
 
   // ---------- route ----------
   async function route({ R, alive, tab }) {
+    // keys saved from another device (Firestore keys/ads) come in first
+    if (!getKey() || !AT.hasKey()) { loading('Loading ad keys…'); await ADKEYS.pull(); if (!alive()) return; }
     if (tab === 'setup') return viewSetup(alive);
     if (tab === 'impact') {
       OWN.init();
@@ -438,5 +442,6 @@
     }
   }
 
+  ADKEYS.pull(); // so the sidebar's connection dot is right on a new device
   window.ADMAVEN = { route, clear: () => { cache.clear(); AT.clear(); }, hasKey: () => !!getKey(), hasAdsterra: () => AT.hasKey() };
 })();

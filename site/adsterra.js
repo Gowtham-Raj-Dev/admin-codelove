@@ -6,6 +6,50 @@
  * Limits: 1,200 requests a minute, at most 5 stats requests at the same time; answers are cached 60 s on their side.
  * The token never goes into this public repo: it is pasted on Setup and kept in this browser's localStorage.
  * The API only reads: ad units are made in the Adsterra dashboard (Websites → GET CODE). */
+/* ADKEYS: the AdMaven key and the Adsterra token, kept in Firestore keys/ads (owner-only rules) so every device
+ * the owner signs in on has them — the repo is public, so they can't go there. localStorage is the local copy. */
+(() => {
+  'use strict';
+  const FIELD = { cl_am_key: 'am', cl_at_key: 'at' };
+  const ls = (k, v) => { try { if (v === undefined) return localStorage.getItem(k) || ''; if (v) localStorage.setItem(k, v); else localStorage.removeItem(k); } catch { return ''; } };
+  const signedIn = () => (window.OWN && OWN.user && OWN.user()) || null;
+  const ref = () => OWN.db().collection('keys').doc('ads');
+  let pulled = null;
+  /** Once per page load, after sign-in: copy the saved keys into this browser. Never throws. */
+  function pull() {
+    if (!pulled) {
+      pulled = (async () => {
+        try {
+          OWN.init();
+          const user = await OWN.authReady();
+          if (!user) { pulled = null; return false; }
+          const snap = await ref().get();
+          const d = snap.exists ? snap.data() : {};
+          let changed = false;
+          for (const [k, f] of Object.entries(FIELD)) {
+            const local = ls(k);
+            if (d[f] && d[f] !== local) { ls(k, d[f]); changed = true; }
+            else if (!snap.exists && local) ref().set({ [f]: local, up: Date.now() }, { merge: true }).catch(() => {}); // nothing saved yet: upload this browser's key
+          }
+          if (changed) window.dispatchEvent(new Event('cl-am-key'));
+          return true;
+        } catch { pulled = null; return false; }
+      })();
+    }
+    return pulled;
+  }
+  /** Save (or with '' remove) one key here and in Firestore. Resolves to true when it reached Firestore. */
+  async function push(k, value) {
+    ls(k, value);
+    if (!signedIn()) return false;
+    try {
+      await ref().set({ [FIELD[k]]: value || firebase.firestore.FieldValue.delete(), up: Date.now() }, { merge: true });
+      return true;
+    } catch { return false; }
+  }
+  window.ADKEYS = { pull, push, get: (k) => ls(k) };
+})();
+
 (() => {
   'use strict';
   const { $, num, compact, esc, icon, table, kpiChart, deltaHtml, eachDay, rangeText } = CL;
@@ -17,8 +61,8 @@
   const PROXY = (window.ADMIN_CONFIG || {}).adsterraProxy || 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveAdsterra';
   const KEY = 'cl_at_key';
 
-  const getKey = () => { try { return localStorage.getItem(KEY) || ''; } catch { return ''; } };
-  const setKey = (k) => { try { if (k) localStorage.setItem(KEY, k); else localStorage.removeItem(KEY); } catch {} };
+  const getKey = () => ADKEYS.get(KEY);
+  const setKey = (k) => ADKEYS.push(KEY, k);
   const usd = (v) => '$' + (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: v && Math.abs(v) < 1 ? 3 : 2 });
   const cpm = (rev, imp) => (imp ? (rev / imp) * 1000 : 0);
 
@@ -108,7 +152,7 @@
 
   function viewNoKey(eyebrow, title) {
     CL.paint(CL.pageHead(eyebrow, title, 'Connect your Adsterra API token to see earnings here.', dashBtn)
-      + `<div class="banner warn">${icon('key')}<div><b>No Adsterra token yet.</b> In Adsterra open Settings → <b>API</b> tab → <b>Generate new token</b>, copy it and paste it on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>. It stays in this browser only.</div></div>`, false);
+      + `<div class="banner warn">${icon('key')}<div><b>No Adsterra token yet.</b> In Adsterra open Settings → <b>API</b> tab → <b>Generate new token</b>, copy it and paste it on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>. Saved once, it works on every device you sign in on.</div></div>`, false);
   }
 
   async function viewEarnings(eyebrow, R, alive) {
@@ -185,7 +229,7 @@
             <span class="note at-msg" role="status"></span>
           </div>
         </form>
-        <p class="note">Adsterra → Settings → <b>API</b> tab → <b>Generate new token</b>. It is shown only once and is valid for 1 year. Kept only in this browser (localStorage), never in the admin repo.</p>
+        <p class="note">Adsterra → Settings → <b>API</b> tab → <b>Generate new token</b>. It is shown only once and is valid for 1 year. Saved in your private Firestore (owner only), so it works on every device you sign in on. Never in the public admin repo.</p>
         <p class="note">Sites: ${DOMAINS.map((d) => `${esc(d.host)} <code>${esc(d.id)}</code>`).join(', ') || 'none'} · units: ${Object.entries(UNITS).map(([id, n]) => `${esc(n)} <code>${esc(id)}</code>`).join(', ') || 'none'} (config.js <code>adsterra</code>).</p>
       </section>`;
   }
@@ -206,11 +250,11 @@
       const v = form.key.value.trim();
       if (!/^[A-Za-z0-9_-]{16,80}$/.test(v)) { msg.textContent = 'That does not look like an Adsterra token.'; form.key.focus(); return; }
       cache.clear();
-      if (await test(v)) { setKey(v); onChange('Adsterra token works and is saved.'); window.dispatchEvent(new Event('cl-am-key')); }
+      if (await test(v)) { const all = await setKey(v); onChange(all ? 'Adsterra token works and is saved for all your devices.' : 'Adsterra token works and is saved in this browser. Sign in to keep it on all your devices.'); window.dispatchEvent(new Event('cl-am-key')); }
     });
     form.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-act]'); if (!b) return;
-      if (b.dataset.act === 'forget') { setKey(''); cache.clear(); onChange(''); window.dispatchEvent(new Event('cl-am-key')); return; }
+      if (b.dataset.act === 'forget') { await setKey(''); cache.clear(); onChange(''); window.dispatchEvent(new Event('cl-am-key')); return; }
       cache.clear();
       if (await test(getKey())) msg.textContent = 'Saved token works.';
     });

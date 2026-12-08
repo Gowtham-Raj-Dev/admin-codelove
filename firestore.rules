@@ -63,6 +63,17 @@ service cloud.firestore {
       allow create, update: if isOwner() && id.matches('^e_[a-z0-9_]{1,140}$')
         && request.resource.data.keys().hasOnly(['e', 'at', 's', 'n', 'b']);
     }
+    // Ad network API keys for the admin's Ads section, so every device the owner signs in on has them
+    // (they must not go in the public repo). Owner only, read and write.
+    //   keys/ads = { am: AdMaven API key, at: Adsterra API token, up: when changed (ms) }
+    match /keys/{id} {
+      allow read, delete: if isOwner();
+      allow create, update: if isOwner() && id == 'ads'
+        && request.resource.data.keys().hasOnly(['am', 'at', 'up'])
+        && (!('am' in request.resource.data) || (request.resource.data.am is string && request.resource.data.am.size() <= 200))
+        && (!('at' in request.resource.data) || (request.resource.data.at is string && request.resource.data.at.size() <= 200))
+        && (!('up' in request.resource.data) || request.resource.data.up is int);
+    }
     // Game revenue typed in from the Playgama and GameMonetize dashboards (neither has an API). Owner only.
     //   gr/{YYYY-MM-DD} = { pg: USD, gm: USD, at }
     match /gr/{id} {
