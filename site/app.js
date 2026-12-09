@@ -26,6 +26,7 @@
     { src: 'am', tabLabel: 'Ads', title: 'Ads', ic: 'trend', items: [['overview', 'All ads', 'overview'], ['admaven', 'AdMaven', 'coin'], ['adsterra', 'Adsterra', 'coin'], ['impact', 'Before vs after ads', 'trend'], ['countries', 'Countries', 'globe'], ['setup', 'Setup', 'setup']] },
     { src: 'gm', tabLabel: 'Games', title: 'Game Revenue', ic: 'game', items: [['overview', 'Overview', 'overview'], ['top', 'Most played', 'trend'], ['new', 'New games', 'addlink'], ['entry', 'Enter revenue', 'coin']] },
     { src: 'tools', tabLabel: 'Tools', title: 'Tools', ic: 'tool', items: [['overview', 'Site health', 'health'], ['uptime', 'Uptime', 'uptime'], ['checker', 'Page checker', 'fact'], ['broken', 'Broken links', 'linkoff'], ['ranks', 'Rank tracker', 'trend'], ['speed', 'PageSpeed', 'gauge'], ['utm', 'UTM link builder', 'addlink'], ['links', 'Quick links', 'bookmarks']] },
+    { src: 'adwall', end: true, tabLabel: 'Live Ads', title: 'Live Ads', ic: 'campaign', items: [['overview', 'All ads (112)', 'overview'], ['728x90', '728×90 Leaderboard', 'pages'], ['300x250', '300×250 Rectangle', 'pages'], ['468x60', '468×60 Banner', 'pages'], ['320x50', '320×50 Mobile', 'pages'], ['160x600', '160×600 Skyscraper', 'pages'], ['160x300', '160×300 Tall', 'pages'], ['native', 'Native Banner', 'pages']] },
   ];
   // Sections and tools that have a real product logo use it instead of a generic icon.
   const groupIcon = (g) => CL.logo(g.src) || icon(g.ic);
@@ -33,8 +34,8 @@
   // Last sub-page opened in each section, so going back to a tab returns to where you were.
   const lastTab = {};
   const lastGroupSrc = {}; // group -> member section last opened (the "Google" rail item returns there)
-  const BASE = { own: '#', ga: '#/ga', gsc: '#/search', rep: '#/reports', ads: '#/adsense', tools: '#/tools', comm: '#/community', usr: '#/users', gm: '#/games', am: '#/admaven' };
-  const SECTION = { own: () => OWN, ga: () => GA, gsc: () => GSC, rep: () => REP, ads: () => ADS, tools: () => TOOLS, comm: () => COMM, usr: () => USERS, gm: () => GAMES, am: () => ADMAVEN };
+  const BASE = { own: '#', ga: '#/ga', gsc: '#/search', rep: '#/reports', ads: '#/adsense', tools: '#/tools', comm: '#/community', usr: '#/users', gm: '#/games', am: '#/admaven', adwall: '#/live-ads' };
+  const SECTION = { own: () => OWN, ga: () => GA, gsc: () => GSC, rep: () => REP, ads: () => ADS, tools: () => TOOLS, comm: () => COMM, usr: () => USERS, gm: () => GAMES, am: () => ADMAVEN, adwall: () => ADWALL };
 
   function parse() {
     const raw = (location.hash || '#/').slice(1) || '/';
@@ -42,7 +43,7 @@
     let path = qi >= 0 ? raw.slice(0, qi) : raw;
     const params = new URLSearchParams(qi >= 0 ? raw.slice(qi + 1) : '');
     let src = 'own';
-    for (const [s, pre] of [['ga', '/ga'], ['gsc', '/search'], ['rep', '/reports'], ['ads', '/adsense'], ['tools', '/tools'], ['comm', '/community'], ['usr', '/users'], ['gm', '/games'], ['am', '/admaven']]) if (path === pre || path.startsWith(pre + '/')) { src = s; path = path.slice(pre.length) || '/'; }
+    for (const [s, pre] of [['ga', '/ga'], ['gsc', '/search'], ['rep', '/reports'], ['ads', '/adsense'], ['tools', '/tools'], ['comm', '/community'], ['usr', '/users'], ['gm', '/games'], ['am', '/admaven'], ['adwall', '/live-ads']]) if (path === pre || path.startsWith(pre + '/')) { src = s; path = path.slice(pre.length) || '/'; }
     let site = params.get('site') || null, tab = 'overview';
     if (path.startsWith('/site/')) site = decodeURIComponent(path.slice(6));
     else if (path.startsWith('/pages')) tab = 'pages';
@@ -60,6 +61,7 @@
     else if (src === 'usr') { for (const t of ['emails', 'regular', 'searches']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'gm') { for (const t of ['top', 'new', 'entry']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'am') { for (const t of ['countries', 'setup', 'impact', 'admaven', 'adsterra']) if (path.startsWith('/' + t)) tab = t; }
+    else if (src === 'adwall') { for (const t of ['728x90', '160x600', '300x250', '320x50', '160x300', '468x60', 'native']) if (path.startsWith('/' + t)) tab = t; }
     if (site) site = site.toLowerCase().replace(/[^a-z0-9.-]/g, '') || null;
     return { src, tab, site, params };
   }
@@ -75,7 +77,7 @@
   // ---------- sidebar ----------
   // connection dot per data source: on = ready, warn = Google token expired (one click to reconnect), off = not connected
   function srcState(src) {
-    if (src === 'rep' || src === 'tools') return null;
+    if (src === 'rep' || src === 'tools' || src === 'adwall') return null;
     if (src === 'am') {
       const a = ADMAVEN.hasKey(), s = ADMAVEN.hasAdsterra();
       return a && s ? ['on', 'AdMaven + Adsterra connected'] : a || s ? ['warn', `${a ? 'Adsterra' : 'AdMaven'} not connected`] : ['off', 'No API keys'];
@@ -88,9 +90,9 @@
   // Sidebar, two parts: a slim dark rail with one icon per section (short label under it), and a panel with the
   // current section's title, connection state and its pages. Clicking a rail icon goes to that section
   // (the page you last had open there).
-  const SEC_COLOR = { rep: '#6366f1', comm: '#8b5cf6', own: '#ec4899', ga: '#f59e0b', gsc: '#22c55e', ads: '#3b82f6', tools: '#14b8a6', usr: '#0ea5e9', gm: '#ef4444', am: '#a855f7' };
-  const SHORT = { rep: 'Home', comm: 'Inbox', usr: 'Users', own: 'Analytics', ga: 'GA4', gsc: 'Search', ads: 'AdSense', tools: 'Tools', gm: 'Games', am: 'Ads' };
-  const SEC_INFO = { rep: 'Every site at a glance', comm: 'Messages from your sites', usr: 'People who signed in', own: 'Our own visitor tracker', ga: 'Google Analytics 4', gsc: 'Search Console', ads: 'Earnings & approval', tools: 'Checks & helpers', gm: 'VOLTARC plays & earnings', am: 'AdMaven + Adsterra earnings' };
+  const SEC_COLOR = { rep: '#6366f1', comm: '#8b5cf6', own: '#ec4899', ga: '#f59e0b', gsc: '#22c55e', ads: '#3b82f6', tools: '#14b8a6', usr: '#0ea5e9', gm: '#ef4444', am: '#a855f7', adwall: '#f97316' };
+  const SHORT = { rep: 'Home', comm: 'Inbox', usr: 'Users', own: 'Analytics', ga: 'GA4', gsc: 'Search', ads: 'AdSense', tools: 'Tools', gm: 'Games', am: 'Ads', adwall: 'Live Ads' };
+  const SEC_INFO = { rep: 'Every site at a glance', comm: 'Messages from your sites', usr: 'People who signed in', own: 'Our own visitor tracker', ga: 'Google Analytics 4', gsc: 'Search Console', ads: 'Earnings & approval', tools: 'Checks & helpers', gm: 'VOLTARC plays & earnings', am: 'AdMaven + Adsterra earnings', adwall: '112 live ad slots' };
   // GA4, Search Console and AdSense share one rail item, "Google"; its panel lists the pages of all three.
   const GOOGLE_G = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.8-2.1 5.1-4.4 6.7v5.5h7.1c4.2-3.8 6.6-9.5 6.6-16.2z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.5v5.7C8.1 41.1 15.5 46 24 46z"/><path fill="#FBBC05" d="M11.8 28.3c-.4-1.3-.7-2.8-.7-4.3s.3-2.9.7-4.3V14H4.5C3 17 2.1 20.4 2.1 24s.9 7 2.4 10l7.3-5.7z"/><path fill="#EA4335" d="M24 10.7c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.5 2 8.1 6.9 4.5 14l7.3 5.7c1.7-5.2 6.5-9 12.2-9z"/></svg>';
   const GROUPS = { google: { title: 'Google', short: 'Google', info: 'GA4 · Search · AdSense', color: '#4285F4' } };
@@ -121,7 +123,7 @@
       }
       const cur = x.src === g.src, s = srcState(x.src);
       const badge = x.src === 'comm' ? '<span class="rail-badge" data-comm-open hidden></span>' : x.src === 'own' ? '<span class="rail-badge live" data-live-count hidden></span>' : '';
-      return `<a href="${link({ src: x.src, tab: lastTab[x.src] && lastTab[x.src] !== 'view' && lastTab[x.src] !== 'compare' ? lastTab[x.src] : 'overview', site: state.site })}" class="rail-item${cur ? ' on' : ''}" style="--c:${SEC_COLOR[x.src]}" title="${esc(x.title)}${s ? ' · ' + esc(s[1]) : ''}"${cur ? ' aria-current="true"' : ''}>
+      return `<a href="${link({ src: x.src, tab: lastTab[x.src] && lastTab[x.src] !== 'view' && lastTab[x.src] !== 'compare' ? lastTab[x.src] : 'overview', site: state.site })}" class="rail-item${cur ? ' on' : ''}${x.end ? ' rail-item-end' : ''}" style="--c:${SEC_COLOR[x.src]}" title="${esc(x.title)}${s ? ' · ' + esc(s[1]) : ''}"${cur ? ' aria-current="true"' : ''}>
         <span class="rail-ic${CL.logo(x.src) ? ' has-logo' : ''}">${groupIcon(x)}${s && s[0] !== 'on' ? `<i class="rail-dot ${s[0]}"></i>` : ''}</span><span class="rail-label">${SHORT[x.src]}</span>${badge}</a>`;
     }).join('');
     const lists = grp
@@ -158,10 +160,10 @@
     const commSites = state.src === 'comm' && state.tab === 'sites';
     const gmEntry = state.src === 'gm' && state.tab === 'entry';
     const amSetup = state.src === 'am' && (state.tab === 'setup' || state.tab === 'impact');
-    rb.disabled = state.tab === 'live' || state.tab === 'tracker' || repOther || adsOther || gmEntry || amSetup || state.src === 'comm' || (tools && state.tab !== 'ranks');
+    rb.disabled = state.tab === 'live' || state.tab === 'tracker' || repOther || adsOther || gmEntry || amSetup || state.src === 'comm' || state.src === 'adwall' || (tools && state.tab !== 'ranks');
     rb.title = rb.disabled ? (repOther ? 'Saved reports keep the range they were made with' : 'This page is not date based') : '';
     sb.innerHTML = `${state.site ? favicon(state.site) : icon('globe')}<span class="dd-text"><b>${esc(state.site || 'All sites')}</b></span>${icon('chev')}`;
-    sb.disabled = state.tab === 'tracker' || repOther || adsOther || toolsNoSite || commSites || state.src === 'gm' || state.src === 'am';
+    sb.disabled = state.tab === 'tracker' || repOther || adsOther || toolsNoSite || commSites || state.src === 'gm' || state.src === 'am' || state.src === 'adwall';
     $('#refresh').innerHTML = icon('refresh');
   }
 
@@ -220,7 +222,7 @@
   $('#refresh').addEventListener('click', () => {
     const b = $('#refresh');
     b.classList.add('spin'); setTimeout(() => b.classList.remove('spin'), 700);
-    OWN.clear(); GA.clear(); GSC.clear(); REP.clear(); ADS.clear(); TOOLS.clear(); COMM.clear(); USERS.clear(); GAMES.clear(); ADMAVEN.clear(); route();
+    OWN.clear(); GA.clear(); GSC.clear(); REP.clear(); ADS.clear(); TOOLS.clear(); COMM.clear(); USERS.clear(); GAMES.clear(); ADMAVEN.clear(); ADWALL.clear(); route();
   });
 
   // ---------- account + theme ----------
@@ -280,7 +282,7 @@
   document.addEventListener('pointerdown', () => {
     const G = CL.gAuth;
     if (renewing || G.token() || !(G.known(CL.GA_SCOPE) || G.known(CL.GSC_SCOPE))) return;
-    if (state.src === 'own' || state.src === 'comm' || state.src === 'gm' || state.src === 'am') return; // these sections don't use the Google OAuth token
+    if (state.src === 'own' || state.src === 'comm' || state.src === 'gm' || state.src === 'am' || state.src === 'adwall') return; // these sections don't use the Google OAuth token
     renewing = true;
     G.renew(true).then(() => { if (state.src !== 'own' && state.src !== 'comm') route(); }, () => {}).finally(() => { renewing = false; });
   }, true);
@@ -292,7 +294,7 @@
     const id = ++renderId;
     const alive = () => id === renderId;
     hideTip(); closePop(false);
-    OWN.stop(); GA.stop(); COMM.stop();
+    OWN.stop(); GA.stop(); COMM.stop(); ADWALL.clear();
     const prev = state;
     state = parse();
     lastTab[state.src] = state.tab;

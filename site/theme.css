@@ -242,3 +242,23 @@ td { padding-top: 11px; padding-bottom: 11px; }
 .panel-sub-ic { display: inline-grid; place-items: center; width: 16px; height: 16px; }
 .panel-sub-ic .ic, .panel-sub-ic .logo-img { width: 15px; height: 15px; }
 .panel-sub .nav-dot { margin-left: auto; width: 7px; height: 7px; }
+
+/* bottom-pinned rail tab + Ad Wall (#/live-ads) */
+.rail-item-end { margin-top: auto; }
+.aw-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 18px; }
+.aw-bar .chips { margin-bottom: 0; }
+.aw-grid { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 14px; }
+.aw-slot {
+  display: flex; flex-direction: column; gap: 8px;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 10px 12px 12px; box-shadow: var(--shadow); max-width: 100%;
+}
+.aw-slot-wide { flex: 1 1 100%; }
+.aw-slot-native { flex: 1 1 360px; min-width: min(100%, 320px); }
+.aw-slot-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--muted); }
+.aw-idx { font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
+.aw-name { font-weight: 600; color: var(--ink-2); }
+.aw-key { margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--faint); }
+.aw-stage { display: flex; align-items: center; justify-content: center; overflow-x: auto; max-width: 100%; border-radius: 8px; background: var(--surface-2); }
+.aw-frame { display: block; border: 0; max-width: none; background: transparent; }
+.aw-slot-native .aw-frame { width: 100%; max-width: 100%; }
