@@ -547,6 +547,8 @@
     'noiseremover.codelove.in': ['Noise Remover'],
     'audiototext.codelove.in': ['Audio to Text'],
     'audiotranslator.codelove.in': ['Audio Translator'],
+    'icons.codelove.in': ['VectorIcons'],
+    'hdri.codelove.in': ['HDRI Studio'],
   };
   var ASK_KEY = 'cl_upd', ASK_LATER = 'cl_upd_later', ASK_SEEN = 'cl_upd_s';
   var EMAIL_OK = /^[^\s@<>",;]{1,64}@[^\s@<>",;]{1,190}\.[a-z]{2,}$/i;

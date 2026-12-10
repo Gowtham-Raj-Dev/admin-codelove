@@ -47,6 +47,8 @@ window.ADMIN_CONFIG = {
     'noiseremover.codelove.in',
     'audiototext.codelove.in',
     'audiotranslator.codelove.in',
+    'icons.codelove.in',
+    'hdri.codelove.in',
   ],
 
   // Sites that run without AdSense on purpose. The AdSense "Sites & approval" table shows "Off" (grey) for them
@@ -132,6 +134,8 @@ window.ADMIN_CONFIG = {
     'noiseremover.codelove.in': 'Noise Remover',
     'audiototext.codelove.in': 'Audio to Text',
     'audiotranslator.codelove.in': 'Audio Translator',
+    'icons.codelove.in': 'VectorIcons (SVG & UI)',
+    'hdri.codelove.in': 'HDRI Studio (3D Skies)',
   },
 
   // Reports → "Copy for AI": where each site's source code lives (folder under repoRoot).
@@ -158,6 +162,8 @@ window.ADMIN_CONFIG = {
     'noiseremover.codelove.in': 'noise-remover',
     'audiototext.codelove.in': 'audiototext-codelove',
     'audiotranslator.codelove.in': 'audiotranslator-codelove',
+    'icons.codelove.in': 'icons-codelove',
+    'hdri.codelove.in': 'hdri-codelove',
   },
 
   // Google Search → "Not showing": searches each site should show up for. Edit freely.
@@ -184,6 +190,8 @@ window.ADMIN_CONFIG = {
     'noiseremover.codelove.in': ['noise remover', 'remove background noise from audio', 'ai noise remover', 'free noise remover online', 'voice enhancer', 'remove noise from video', 'audio cutter', 'audio joiner', 'mp3 cutter', 'codelove noise remover'],
     'audiototext.codelove.in': ['audio to text', 'tamil audio to text', 'video to text', 'tanglish audio to text', 'speech to text online free', 'mp3 to text', 'srt subtitle generator', 'extract audio from video', 'whatsapp voice note to text', 'codelove audio to text'],
     'audiotranslator.codelove.in': ['audio translator', 'tamil audio to english', 'translate tamil video to english', 'english subtitles for tamil video', 'tamil to english voice', 'hindi audio to english', 'translate voice note to english', 'ai dubbing free', 'codelove audio translator'],
+    'icons.codelove.in': ['free svg icons', 'svg icons download', 'react svg icons', 'css loading spinners', 'tailwind ui components', 'duotone icons', 'isometric 3d icons', 'svg optimizer online', 'vectoricons codelove'],
+    'hdri.codelove.in': ['free hdri', 'free cc0 hdri', 'hdri skies download', 'blender hdri free', 'three.js environment map', 'studio lighting hdri', '32 bit hdr download', 'cubemap generator', 'hdri studio codelove'],
   },
 
   // Google Search → "Index status": pages are read from each site's sitemap.xml + pages Google showed in
