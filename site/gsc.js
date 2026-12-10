@@ -219,8 +219,12 @@
     if (!alive()) return;
     if (!list.length) return noPropsView();
     if (host && !sites.length) { paint(crumb('overview') + pageHead(EYEBROW, hostTitle(host), rangeText(R)) + noPropCard(host)); return; }
-    const { ok, errors } = await each(sites, (s) => Promise.all([daily(s, R), keywords(s, R), R.days >= TARGET_DAYS || !(TARGETS[s.host] || []).length ? null : targetKeywords(s, R)])
-      .then(([d, k, tk]) => ({ d, k, tk: tk || k })));
+    const { ok, errors } = await each(sites, (s) => Promise.all([
+      daily(s, R),
+      keywords(s, R),
+      R.days >= TARGET_DAYS || !(TARGETS[s.host] || []).length ? null : targetKeywords(s, R),
+      siteSummary(s, R),
+    ]).then(([d, k, tk, smStats]) => ({ d, k, tk: tk || k, smStats })));
     if (!alive()) return;
     const S = series(R, ok.map((s) => s.d));
     if (host) {
@@ -237,25 +241,40 @@
     paint(errorBox(errors) + pageHead(EYEBROW, 'All sites', `${rangeText(R)} · ${ok.length} sites in Search Console · ${num(all.length)} keywords · ${vsText(R)}`) + lagBanner + missingBanner(missing));
     app.append(metricChart(S));
     const rows = ok.map((s) => {
-      const t = series(R, [s.d]).cur, tr = targetRows(s);
+      const t = series(R, [s.d]).cur, tr = targetRows(s), st = s.smStats;
       return {
         host: s.host, prop: s.prop.url, clicks: t.c, impr: t.i, ctr: t.i ? t.ctr : null, pos: t.pos,
         kws: s.k.length, page1: s.k.filter((k) => k.rank && k.rank <= 10).length,
         targets: tr.length, notYet: tr.length ? tr.filter((x) => !x.rank).length : null,
+        submitted: st.submitted, totalPages: st.totalPages, indexed: st.indexed, remaining: st.remaining,
+        notIndexed: st.notIndexed,
       };
     });
-    const sitesCard = el('section', 'card', '<div class="card-head"><h2>Sites</h2><span class="note">Click a site for its keywords</span></div><div class="tbl"></div>');
+    const sitesCard = el('section', 'card', `<div class="card-head"><h2>Submitted Sites · Performance &amp; Indexing</h2><div class="idx-tools"><button type="button" class="btn sm on" id="gscOnlySub">Submitted / Active only</button><button type="button" class="btn sm" id="gscAllSites">All (${num(rows.length)})</button></div></div><div class="tbl"></div><p class="note">Total pages = sitemap.xml + Search URLs. Indexed / Showing = pages verified via URL Inspection, Search Console sitemap indexed count, or receiving Google impressions. Click a site for deep URL checks.</p>`);
     app.append(sitesCard);
-    table($('.tbl', sitesCard), [
-      { key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}<span><a href="${siteHref(r.host)}">${esc(r.host)}</a><span class="note block">${esc(r.prop)}</span></span></span>` },
+    const siteCols = [
+      { key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}<span><a href="${siteHref(r.host)}">${esc(r.host)}</a><span class="note block">${r.submitted ? '<span class="status on">Submitted</span>' : '<span class="muted">No sitemap in GSC</span>'} · ${esc(r.prop)}</span></span></span>` },
       { key: 'clicks', label: 'Clicks', num: true, fmt: num, bar: true },
       { key: 'impr', label: 'Impressions', num: true, fmt: num, bar: true },
       { key: 'ctr', label: 'CTR', num: true, fmt: pct },
-      { key: 'pos', label: 'Avg position', num: true, fmt: posFmt, lowFirst: true },
-      { key: 'kws', label: 'Keywords', num: true, fmt: num },
-      { key: 'page1', label: 'On page 1', num: true, fmt: num },
-      { key: 'notYet', label: 'Targets not showing', num: true, html: (r) => (r.notYet == null ? '<span class="muted">–</span>' : `<a href="${CL.link({ src: 'gsc', tab: 'missing', site: r.host })}">${num(r.notYet)} of ${num(r.targets)}</a>`) },
-    ], rows, { sort: 'impr' });
+      { key: 'pos', label: 'Pos', num: true, fmt: posFmt, lowFirst: true },
+      { key: 'totalPages', label: 'Total pages', num: true, fmt: num },
+      { key: 'indexed', label: 'Indexed', num: true, html: (r) => `<a href="${CL.link({ src: 'gsc', tab: 'index', site: r.host })}" title="Open index status"><b>${num(r.indexed)}</b> <span class="muted">(${pct(div(r.indexed, r.totalPages))})</span></a>` },
+      { key: 'remaining', label: 'Remaining', num: true, html: (r) => `<a href="${CL.link({ src: 'gsc', tab: 'index', site: r.host })}">${r.remaining ? `<span class="gp ${r.indexed ? 'p23' : 'deep'}">${num(r.remaining)}</span>` : '<span class="gp p1">0</span>'}</a>` },
+    ];
+    let onlySub = rows.some((r) => r.submitted || r.impr > 0);
+    const drawSitesTbl = () => {
+      const subBtn = $('#gscOnlySub', sitesCard), allBtn = $('#gscAllSites', sitesCard);
+      if (subBtn && allBtn) {
+        subBtn.classList.toggle('primary', onlySub);
+        allBtn.classList.toggle('primary', !onlySub);
+      }
+      const listRows = onlySub ? rows.filter((r) => r.submitted || r.impr > 0 || r.indexed > 0) : rows;
+      table($('.tbl', sitesCard), siteCols, listRows, { sort: 'impr', search: 'Filter sites' });
+    };
+    $('#gscOnlySub', sitesCard).onclick = () => { onlySub = true; drawSitesTbl(); };
+    $('#gscAllSites', sitesCard).onclick = () => { onlySub = false; drawSitesTbl(); };
+    drawSitesTbl();
     const card = el('section', 'card', `<div class="card-head"><h2>Keywords · all sites</h2></div><div class="tbl"></div><p class="note">${aboutKw}</p>`);
     app.append(card);
     table($('.tbl', card), kwCols(true), all, { sort: 'impr', search: 'Search keyword or site' });
@@ -463,26 +482,99 @@
     </div>`;
   }
 
-  function indexOverview(R, sites, missing) {
-    const rows = sites.map((s) => {
-      const mine = Object.entries(idx).filter(([u]) => hostOfUrl(u) === s.host);
-      return {
-        host: s.host, prop: s.prop.url, checked: mine.length, yes: mine.filter(([, v]) => v.v === 'PASS').length, no: mine.filter(([, v]) => v.v !== 'PASS').length,
-        last: mine.reduce((m, [, v]) => Math.max(m, v.at), 0), used: quotaUsed(s.prop.url),
-      };
+  async function siteSummary(s, R) {
+    const host = s.host;
+    const [maps, pg] = await Promise.all([listSitemaps(s).catch(() => []), pages(s, R).catch(() => [])]);
+    const sm = await sitemapUrls(host, Array.isArray(maps) ? maps.map((m) => m.path) : []).catch(() => ({ urls: [], errors: [], files: 0 }));
+    const allUrls = new Set();
+    sm.urls.forEach((u) => allUrls.add(normUrl(u)));
+    pg.forEach((p) => allUrls.add(normUrl(p.url)));
+    ['/', ...((CFG.indexPages || {})[host] || [])].forEach((p) => allUrls.add(new URL(p, `https://${host}/`).href));
+
+    const searchSet = new Set(pg.map((p) => normUrl(p.url)));
+    const inspMine = Object.entries(idx).filter(([u]) => hostOfUrl(u) === host);
+    const inspYes = inspMine.filter(([, v]) => v.v === 'PASS').length;
+    const inspNo = inspMine.filter(([, v]) => v.v !== 'PASS').length;
+    const activeSet = new Set([...searchSet]);
+    inspMine.forEach(([u, v]) => { if (v.v === 'PASS') activeSet.add(u); });
+
+    const gscSub = Array.isArray(maps) ? maps.reduce((a, m) => a + (m.contents || []).reduce((b, c) => b + Number(c.submitted || 0), 0), 0) : 0;
+    const gscInd = Array.isArray(maps) ? maps.reduce((a, m) => a + (m.contents || []).reduce((b, c) => b + Number(c.indexed || 0), 0), 0) : 0;
+
+    const totalPages = Math.max(allUrls.size, gscSub);
+    const indexed = Math.min(totalPages, Math.max(activeSet.size, gscInd));
+    const remaining = Math.max(0, totalPages - indexed);
+
+    return {
+      submitted: Array.isArray(maps) && maps.length > 0,
+      sitemapsCount: Array.isArray(maps) ? maps.length : 0,
+      totalPages,
+      sitemapPages: sm.urls.length,
+      inSearch: searchSet.size,
+      checked: inspMine.length,
+      inspYes,
+      notIndexed: inspNo,
+      indexed,
+      remaining,
+      last: inspMine.reduce((m, [, v]) => Math.max(m, v.at), 0),
+      used: quotaUsed(s.prop.url),
+      clicks: pg.reduce((a, p) => a + p.clicks, 0),
+      impr: pg.reduce((a, p) => a + p.impr, 0),
+    };
+  }
+
+  async function indexOverview(R, alive, sites, missing) {
+    const res = await Promise.all(
+      sites.map((s) => siteSummary(s, R).then((st) => ({ host: s.host, prop: s.prop.url, ...st })).catch(() => ({
+        host: s.host, prop: s.prop.url, submitted: false, sitemapsCount: 0, totalPages: 0, sitemapPages: 0,
+        inSearch: 0, checked: 0, inspYes: 0, notIndexed: 0, indexed: 0, remaining: 0, last: 0, used: quotaUsed(s.prop.url), clicks: 0, impr: 0,
+      })))
+    );
+    if (!alive()) return;
+    const sum = (k) => res.reduce((a, r) => a + (r[k] || 0), 0);
+    const subCount = res.filter((r) => r.submitted || r.impr > 0).length;
+
+    paint(pageHead(EYEBROW, 'Index & Sitemap Status', `All ${res.length} Search Console sites in one view · ${rangeText(R)}`)
+      + `<div class="banner">${icon('info')}<div>Shows <b>Total pages</b> (from each site's <code>sitemap.xml</code> + Search), <b>Indexed / Showing</b> (verified via Search impressions, GSC Sitemaps API &amp; saved checks), and <b>Remaining</b> across every site at once. Click any site to run URL Inspections.</div></div>` + missingBanner(missing));
+
+    const filters = [
+      ['submitted', 'Submitted / Active', (r) => r.submitted || r.impr > 0 || r.indexed > 0],
+      ['all', 'All Sites', () => true],
+      ['remaining', 'Has Remaining Pages', (r) => r.remaining > 0],
+      ['unsubmitted', 'No Sitemap in GSC', (r) => !r.submitted],
+    ];
+    let curF = res.some((r) => r.submitted || r.impr > 0) ? 'submitted' : 'all';
+
+    const kpiCard = el('section', 'card kc', `<div class="kc-tabs" role="tablist">
+      <div class="kc-tab on"><span class="kc-label">Submitted / Active Sites</span><span class="kc-value">${num(subCount)} / ${num(res.length)}</span><span class="delta">Search Console</span></div>
+      <div class="kc-tab"><span class="kc-label">Total Sitemap Pages</span><span class="kc-value">${num(sum('totalPages'))}</span><span class="delta">Across sites</span></div>
+      <div class="kc-tab"><span class="kc-label">Indexed / Showing</span><span class="kc-value">${num(sum('indexed'))}</span><span class="delta up">${pct(div(sum('indexed'), sum('totalPages')))} indexed</span></div>
+      <div class="kc-tab"><span class="kc-label">Remaining to Index</span><span class="kc-value">${num(sum('remaining'))}</span><span class="delta ${sum('remaining') ? 'down' : 'up'}">pending Google</span></div>
+      <div class="kc-tab"><span class="kc-label">Checked via API</span><span class="kc-value">${num(sum('checked'))}</span><span class="delta">${num(sum('notIndexed'))} failed</span></div>
+    </div>`);
+
+    const card = el('section', 'card', `<div class="card-head"><h2>All Sites Indexing &amp; Performance</h2><div class="idx-tools">${filters.map(([k, lbl]) => `<button type="button" class="btn sm idx-f${curF === k ? ' primary' : ''}" data-f="${k}">${esc(lbl)} (${num(res.filter(filters.find((x) => x[0] === k)[2]).length)})</button>`).join('')}</div></div><div class="tbl"></div>`);
+    app.append(kpiCard, card);
+
+    const drawTbl = () => {
+      card.querySelectorAll('.idx-f').forEach((b) => b.classList.toggle('primary', b.dataset.f === curF));
+      const fn = filters.find((x) => x[0] === curF)[2];
+      table($('.tbl', card), [
+        { key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}<span><a href="${CL.link({ src: 'gsc', tab: 'index', site: r.host })}"><b>${esc(r.host)}</b></a><span class="note block">${r.submitted ? '<span class="status on">Sitemap OK</span>' : '<span class="status warn">Not submitted</span>'} · ${esc(r.prop)}</span></span></span>` },
+        { key: 'totalPages', label: 'Total pages', num: true, fmt: num, bar: true },
+        { key: 'indexed', label: 'Indexed / Showing', num: true, html: (r) => `<b>${num(r.indexed)}</b> <span class="note">(${pct(div(r.indexed, r.totalPages))})</span>${r.checked ? `<span class="note block">API checked: ${num(r.inspYes)}/${num(r.checked)}</span>` : ''}` },
+        { key: 'remaining', label: 'Remaining', num: true, html: (r) => (r.remaining ? `<span class="gp ${r.indexed ? 'p23' : 'deep'}">${num(r.remaining)}</span>` : '<span class="gp p1">0</span>') },
+        { key: 'impr', label: 'Impressions', num: true, fmt: num },
+        { key: 'clicks', label: 'Clicks', num: true, fmt: num },
+        { key: 'act', label: 'Open', html: (r) => `<div style="display:flex;gap:6px"><a class="btn sm" href="${CL.link({ src: 'gsc', tab: 'index', site: r.host })}">Inspect</a><a class="btn sm" href="${GSC_URL}/sitemaps?resource_id=${encodeURIComponent(r.prop)}" target="_blank" rel="noopener">GSC</a></div>` },
+      ], res.filter(fn), { sort: 'totalPages', search: 'Filter site' });
+    };
+
+    card.addEventListener('click', (e) => {
+      const b = e.target.closest('.idx-f');
+      if (b) { curF = b.dataset.f; drawTbl(); }
     });
-    paint(pageHead(EYEBROW, 'Index status', `Is each page in Google, and what to do if not · ${sites.length} sites in Search Console`)
-      + `<div class="banner">${icon('info')}<div>Pick a site. Pages are checked one by one with Google's <b>URL Inspection API</b> (about 2,000 checks a day per property), only when you press <b>Check</b>; results are saved in this browser.</div></div>` + missingBanner(missing));
-    const card = el('section', 'card', '<div class="card-head"><h2>Sites</h2><span class="note">Counts are from checks saved in this browser</span></div><div class="tbl"></div>');
-    app.append(card);
-    table($('.tbl', card), [
-      { key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}<span><a href="${CL.link({ src: 'gsc', tab: 'index', site: r.host })}">${esc(r.host)}</a><span class="note block">${esc(r.prop)}</span></span></span>` },
-      { key: 'checked', label: 'Pages checked', num: true, fmt: num },
-      { key: 'yes', label: 'Indexed', num: true, fmt: num, bar: true },
-      { key: 'no', label: 'Not indexed', num: true, fmt: num },
-      { key: 'last', label: 'Last check', num: true, html: (r) => (r.last ? esc(ago(r.last)) : '<span class="muted">never</span>') },
-      { key: 'used', label: 'Checks used today', num: true, html: (r) => `${num(r.used)} <span class="muted">/ ${num(DAY_QUOTA)}</span>` },
-    ], rows, { sort: 'checked' });
+    drawTbl();
   }
 
   // Every known page of a site (sitemap.xml + pages Google showed in search + config.js indexPages + home),
@@ -511,7 +603,7 @@
     const { list, sites, missing } = await resolve(host);
     if (!alive()) return;
     if (!list.length) return noPropsView();
-    if (!host) return indexOverview(R, sites, missing);
+    if (!host) return await indexOverview(R, alive, sites, missing);
     if (!sites.length) { paint(crumb('index') + pageHead(EYEBROW, `Index status · ${esc(host)}`, '') + noPropCard(host)); return; }
     const s = sites[0];
     const { maps, sm, sitemapOk, rows, refresh } = await indexData(s, R);
