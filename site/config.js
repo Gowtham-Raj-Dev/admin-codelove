@@ -49,6 +49,7 @@ window.ADMIN_CONFIG = {
     'audiotranslator.codelove.in',
     'icons.codelove.in',
     'hdri.codelove.in',
+    'pbr-textures.codelove.in',
   ],
 
   // Sites that run without AdSense on purpose. The AdSense "Sites & approval" table shows "Off" (grey) for them
@@ -136,6 +137,7 @@ window.ADMIN_CONFIG = {
     'audiotranslator.codelove.in': 'Audio Translator',
     'icons.codelove.in': 'VectorIcons (SVG & UI)',
     'hdri.codelove.in': 'HDRI Studio (3D Skies)',
+    'pbr-textures.codelove.in': 'PBR Textures (3D Materials)',
   },
 
   // Reports → "Copy for AI": where each site's source code lives (folder under repoRoot).
@@ -164,6 +166,7 @@ window.ADMIN_CONFIG = {
     'audiotranslator.codelove.in': 'audiotranslator-codelove',
     'icons.codelove.in': 'icons-codelove',
     'hdri.codelove.in': 'hdri-codelove',
+    'pbr-textures.codelove.in': 'pbr-textures',
   },
 
   // Google Search → "Not showing": searches each site should show up for. Edit freely.
@@ -192,6 +195,7 @@ window.ADMIN_CONFIG = {
     'audiotranslator.codelove.in': ['audio translator', 'tamil audio to english', 'translate tamil video to english', 'english subtitles for tamil video', 'tamil to english voice', 'hindi audio to english', 'translate voice note to english', 'ai dubbing free', 'codelove audio translator'],
     'icons.codelove.in': ['free svg icons', 'svg icons download', 'react svg icons', 'css loading spinners', 'tailwind ui components', 'duotone icons', 'isometric 3d icons', 'svg optimizer online', 'vectoricons codelove'],
     'hdri.codelove.in': ['free hdri', 'free cc0 hdri', 'hdri skies download', 'blender hdri free', 'three.js environment map', 'studio lighting hdri', '32 bit hdr download', 'cubemap generator', 'hdri studio codelove'],
+    'pbr-textures.codelove.in': ['free pbr textures', 'cc0 3d textures', 'seamless textures', 'image to normal map', 'blender textures free', 'unity materials free', '3d model texturer', 'glb texturer online', 'pbr textures codelove'],
   },
 
   // Google Search → "Index status": pages are read from each site's sitemap.xml + pages Google showed in
