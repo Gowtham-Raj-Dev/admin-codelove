@@ -69,6 +69,23 @@
     return rows;
   }
   /** Daily totals per zone for a range: { zoneId: { 'YYYY-MM-DD': {imp, rev, nreq, greq} } } */
+  async function loadGameRev() {
+    try {
+      if (!window.OWN || !OWN.db) return {};
+      OWN.init();
+      const user = await OWN.authReady();
+      if (!user || !OWN.db()) return {};
+      const snap = await OWN.db().collection('gr').get();
+      const out = {};
+      snap.forEach((d) => {
+        const x = d.data() || {};
+        out[d.id] = { pg: Number(x.pg) || 0, gm: Number(x.gm) || 0 };
+      });
+      return out;
+    } catch {
+      return {};
+    }
+  }
   async function daily(from, to) {
     const out = {};
     await Promise.all(ZONES.map(async (z) => {
@@ -230,24 +247,41 @@
     const amOn = !!getKey(), atOn = AT.hasKey();
     const F = revRange(), today = CL.iso(CL.istToday());
     const soft = (p) => p.catch((e) => ({ __err: e.message }));
-    const [am, at] = await Promise.all([amOn ? soft(daily(F.from, F.to)) : null, atOn ? soft(AT.daily(F.from, F.to)) : null]);
+    const [am, at, gr] = await Promise.all([
+      amOn ? soft(daily(F.from, F.to)) : null,
+      atOn ? soft(AT.daily(F.from, F.to)) : null,
+      loadGameRev(),
+    ]);
     if (!alive()) return;
     const rows = [];
     eachDay(F.from, F.to, (d) => {
-      const r = { date: d, am: 0, at: 0, imp: 0 };
+      const g = gr[d] || { pg: 0, gm: 0 };
+      const r = { date: d, am: 0, at: 0, pg: g.pg, gm: g.gm, imp: 0 };
       if (am && !am.__err) for (const z of ZONES) { const x = (am[z.id] || {})[d]; if (x) { r.am += x.rev; r.imp += x.imp; } }
       if (at && !at.__err) for (const h in at) { const x = at[h][d]; if (x) { r.at += x.rev; r.imp += x.imp; } }
-      r.rev = r.am + r.at;
+      r.rev = r.am + r.at + r.pg + r.gm;
       if (r.rev || r.imp) rows.push(r);
     });
-    const showAt = atOn && at && !at.__err;
-    const tot = rows.reduce((a, r) => ({ am: a.am + r.am, at: a.at + r.at, rev: a.rev + r.rev }), { am: 0, at: 0, rev: 0 });
-    const cols = [['date', 'Report date'], ...(showAt ? [['am', 'AdMaven'], ['at', 'Adsterra']] : []), ['rev', 'Total revenue']];
+    const amActive = amOn && am && !am.__err;
+    const atActive = atOn && at && !at.__err;
+    const pgActive = rows.some((r) => r.pg > 0);
+    const gmActive = rows.some((r) => r.gm > 0);
+    const activeSources = [
+      ['am', 'AdMaven', amActive],
+      ['at', 'Adsterra', atActive],
+      ['pg', 'Playgama', pgActive],
+      ['gm', 'GameMonetize', gmActive],
+    ].filter(([, , on]) => on).map(([k, l]) => [k, l]);
+    const showSources = activeSources.length > 1 ? activeSources : [];
+    const tot = rows.reduce((a, r) => ({ am: a.am + r.am, at: a.at + r.at, pg: a.pg + r.pg, gm: a.gm + r.gm, rev: a.rev + r.rev }), { am: 0, at: 0, pg: 0, gm: 0, rev: 0 });
+    const cols = [['date', 'Report date'], ...showSources, ['rev', 'Total revenue']];
     const errs = [am && am.__err ? `AdMaven: ${am.__err}` : '', at && at.__err ? `Adsterra: ${at.__err}` : ''].filter(Boolean);
     const chip = (v, label) => `<button type="button" class="chip" data-p="${v}" aria-pressed="${F.preset === v}">${label}</button>`;
+    const subParts = activeSources.map(([, l]) => l);
+    const subText = `Revenue for each day · ${subParts.length ? subParts.join(' + ') : 'AdMaven'} · ads started ${esc(CL.fmtDate(SINCE))}`;
 
-    paint(pageHead(EYEBROW, 'Daily revenue', `Revenue for each day · ${showAt ? 'AdMaven + Adsterra' : 'AdMaven'} · ads started ${esc(CL.fmtDate(SINCE))}`, dashBtn)
-      + (!amOn && !atOn ? `<div class="banner warn">${icon('key')}<div><b>No ad network connected yet.</b> Add the API keys on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>.</div></div>` : '')
+    paint(pageHead(EYEBROW, 'Daily revenue', subText, `${dashBtn} <a class="btn" href="${CL.link({ src: 'gm', tab: 'entry' })}">${icon('coin')}Games entry</a>`)
+      + (!amOn && !atOn && !pgActive && !gmActive ? `<div class="banner warn">${icon('key')}<div><b>No ad network connected yet.</b> Add the API keys on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>.</div></div>` : '')
       + errs.map((e) => `<div class="banner warn">${icon('alert')}<div>${esc(e)}</div></div>`).join('')
       + `<form class="rev-filter" novalidate>
           <label>From<input type="date" name="from" min="${SINCE}" max="${today}" value="${F.from}"></label>
@@ -258,14 +292,14 @@
         <section class="card rev-card"><div class="table-wrap"><table class="rev-tbl">
           <thead><tr>${cols.map(([k, l]) => `<th data-k="${k}" class="${k === 'date' ? '' : 'num'}${revSort.k === k ? ' sorted' + (revSort.asc ? ' asc' : '') : ''}" tabindex="0" aria-sort="${revSort.k === k ? (revSort.asc ? 'ascending' : 'descending') : 'none'}">${l}</th>`).join('')}</tr></thead>
           <tbody></tbody>
-          <tfoot><tr><td>Total rows ${num(rows.length)}</td>${showAt ? `<td class="num">${money2(tot.am)}</td><td class="num">${money2(tot.at)}</td>` : ''}<td class="num">${money2(tot.rev)}</td></tr></tfoot>
+          <tfoot><tr><td>Total rows ${num(rows.length)}</td>${showSources.map(([k]) => `<td class="num">${money2(tot[k])}</td>`).join('')}<td class="num">${money2(tot.rev)}</td></tr></tfoot>
         </table></div></section>
         ${tzNote}`);
 
     const tbody = $('.rev-tbl tbody', app);
     const draw = () => {
       const d = rows.slice().sort((a, b) => { const r = revSort.k === 'date' ? a.date.localeCompare(b.date) : a[revSort.k] - b[revSort.k]; return revSort.asc ? r : -r; });
-      tbody.innerHTML = d.map((r) => `<tr><td>${ddmmyyyy(r.date)}</td>${showAt ? `<td class="num">${money2(r.am)}</td><td class="num">${money2(r.at)}</td>` : ''}<td class="num">${money2(r.rev)}</td></tr>`).join('')
+      tbody.innerHTML = d.map((r) => `<tr><td>${ddmmyyyy(r.date)}</td>${showSources.map(([k]) => `<td class="num">${money2(r[k])}</td>`).join('')}<td class="num">${money2(r.rev)}</td></tr>`).join('')
         || `<tr><td colspan="${cols.length}" class="empty-row">No revenue in these dates yet</td></tr>`;
       $$('.rev-tbl th', app).forEach((th) => {
         const on = th.dataset.k === revSort.k;
@@ -291,8 +325,8 @@
     $$('.chip[data-p]', form).forEach((c) => c.addEventListener('click', () => reload({ preset: c.dataset.p })));
     $('[data-act=csv]', form).addEventListener('click', () => {
       const head = cols.map(([, l]) => l).join(',');
-      const line = (r) => [ddmmyyyy(r.date), ...(showAt ? [r.am.toFixed(2), r.at.toFixed(2)] : []), r.rev.toFixed(2)].join(',');
-      const csv = [head, ...rows.map(line), [`Total rows ${rows.length}`, ...(showAt ? [tot.am.toFixed(2), tot.at.toFixed(2)] : []), tot.rev.toFixed(2)].join(',')].join('\n');
+      const line = (r) => [ddmmyyyy(r.date), ...showSources.map(([k]) => r[k].toFixed(2)), r.rev.toFixed(2)].join(',');
+      const csv = [head, ...rows.map(line), [`Total rows ${rows.length}`, ...showSources.map(([k]) => tot[k].toFixed(2)), tot.rev.toFixed(2)].join(',')].join('\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
       a.download = `ads-revenue_${F.from}_${F.to}.csv`;
