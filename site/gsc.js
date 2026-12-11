@@ -282,7 +282,7 @@
 
   function pageDetail(p) {
     const list = p.kws.slice(0, 100);
-    return `<table class="mini"><thead><tr><th>Keyword</th><th class="num">Clicks</th><th class="num">Impressions</th><th class="num">CTR</th><th class="num">Avg position</th><th class="num">Google page</th></tr></thead><tbody>${list.map((k) => `<tr><td class="kw">${kwCell(k.query)}</td><td class="num">${num(k.clicks)}</td><td class="num">${num(k.impr)}</td><td class="num">${pct(k.ctr)}</td><td class="num">${posFmt(k.pos)}</td><td class="num">${gpage(k.rank)}</td></tr>`).join('')}</tbody></table>${p.kws.length > list.length ? `<p class="note">Showing the top ${list.length} of ${num(p.kws.length)} keywords by impressions.</p>` : ''}`;
+    return `<div class="rs-tbl"><table class="mini"><thead><tr><th>Keyword</th><th class="num">Clicks</th><th class="num">Impressions</th><th class="num">CTR</th><th class="num">Avg position</th><th class="num">Google page</th></tr></thead><tbody>${list.map((k) => `<tr><td class="kw">${kwCell(k.query)}</td><td class="num">${num(k.clicks)}</td><td class="num">${num(k.impr)}</td><td class="num">${pct(k.ctr)}</td><td class="num">${posFmt(k.pos)}</td><td class="num">${gpage(k.rank)}</td></tr>`).join('')}</tbody></table></div>${p.kws.length > list.length ? `<p class="note">Showing the top ${list.length} of ${num(p.kws.length)} keywords by impressions.</p>` : ''}`;
   }
   async function viewPages(R, alive, host) {
     const { list, sites, missing } = await resolve(host);
@@ -478,7 +478,7 @@
       <div class="sub-h">What to do</div>
       <ul class="advice">${r.adv.map((d) => `<li class="k-${d.k}"><b>${esc(d.s)}</b> ${esc(d.t)}</li>`).join('')}</ul>
       <div class="idx-links"><a class="btn sm" href="${inspectLink(prop, r.url)}" target="_blank" rel="noopener">${icon('ext')}Request indexing in Search Console</a>${x && x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Full inspection report</a>` : ''}<a href="${esc(r.url)}" target="_blank" rel="noopener">Open the page</a></div>
-      ${kw.length ? `<div class="sub-h">Searches it shows up for</div><table class="mini"><thead><tr><th>Keyword</th><th class="num">Impressions</th><th class="num">Clicks</th><th class="num">Google page</th></tr></thead><tbody>${kw.map((k) => `<tr><td class="kw">${kwCell(k.query)}</td><td class="num">${num(k.impr)}</td><td class="num">${num(k.clicks)}</td><td class="num">${gpage(k.rank)}</td></tr>`).join('')}</tbody></table>` : ''}
+      ${kw.length ? `<div class="sub-h">Searches it shows up for</div><div class="rs-tbl"><table class="mini"><thead><tr><th>Keyword</th><th class="num">Impressions</th><th class="num">Clicks</th><th class="num">Google page</th></tr></thead><tbody>${kw.map((k) => `<tr><td class="kw">${kwCell(k.query)}</td><td class="num">${num(k.impr)}</td><td class="num">${num(k.clicks)}</td><td class="num">${gpage(k.rank)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     </div>`;
   }
 

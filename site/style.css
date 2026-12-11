@@ -122,7 +122,7 @@
 
 /* ---------- base ---------- */
 * { box-sizing: border-box; }
-html, body { margin: 0; }
+html, body { margin: 0; max-width: 100%; overflow-x: hidden; overflow-x: clip; }
 html { -webkit-text-size-adjust: 100%; }
 body {
   background: var(--page);
@@ -182,7 +182,7 @@ code { background: var(--surface-2); padding: 1px 6px; border-radius: 5px; font:
 
 /* ---------- shell ---------- */
 .shell {
-  display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); min-height: 100vh;
+  display: grid; grid-template-columns: var(--sidebar) minmax(0, 1fr); min-height: 100vh; max-width: 100%; overflow-x: hidden; overflow-x: clip;
   /* sidebar colour + edge run the full page height, even past the sticky panel */
   background: linear-gradient(90deg, var(--side) calc(var(--sidebar) - 1px), var(--border) calc(var(--sidebar) - 1px) var(--sidebar), transparent var(--sidebar));
 }
@@ -230,7 +230,7 @@ code { background: var(--surface-2); padding: 1px 6px; border-radius: 5px; font:
 .side-foot { margin-top: auto; padding: 16px 22px; border-top: 1px solid var(--border); font-size: 12px; color: var(--faint); }
 .scrim { display: none; }
 
-.main { min-width: 0; }
+.main { min-width: 0; max-width: 100%; }
 .top {
   position: sticky; top: 0; z-index: 20; height: var(--topbar);
   background: color-mix(in srgb, var(--page) 82%, transparent);
@@ -472,7 +472,7 @@ main.busy { opacity: .5; pointer-events: none; }
 .banner b { color: var(--ink); font-weight: 600; }
 
 /* ---------- cards ---------- */
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 20px; min-width: 0; box-shadow: var(--shadow); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; margin-bottom: 20px; min-width: 0; max-width: 100%; overflow-x: hidden; overflow-x: clip; box-shadow: var(--shadow); }
 .card-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; margin-bottom: 16px; min-height: 24px; }
 .card h2 { font-size: 15px; font-weight: 600; margin: 0; letter-spacing: -.01em; }
 .card-head a { font-weight: 500; font-size: 13px; }
@@ -579,6 +579,9 @@ main.busy { opacity: .5; pointer-events: none; }
 .search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-ring); }
 .search input { border: 0; background: transparent; flex: 1; min-width: 0; min-height: 36px; padding: 0; outline: none; }
 .table-tools .count { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.grid2 > *, .grid3 > *, .site-grid > *, .tk-grid > *, .lv-grid > * { min-width: 0; max-width: 100%; }
+.tbl { max-width: 100%; }
+.tbl > table { display: block; overflow-x: auto; max-width: 100%; }
 .table-wrap { overflow: auto; margin: 0 -20px; padding: 0; border-top: 1px solid var(--border); overscroll-behavior-x: contain; }
 .card > .table-wrap:first-child, .tbl > .table-wrap:first-child, .kc-table > .table-wrap:first-child { border-top: 1px solid var(--border); }
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
@@ -762,7 +765,9 @@ td.wrap .title { display: block; color: var(--muted); font-size: 12px; }
   .filters .dd { flex: 1 1 0; }
   .filters #rangeBtn { flex-grow: 1.4; }
   .dd-text b { max-width: 100%; }
-  .dd-sub { display: none; }
+  .dd-sub, .top-filters .dd-sub { display: none; }
+  .mtop { width: 100%; max-width: 100%; }
+  .mtop .top-brand { min-width: 0; overflow: hidden; }
   .live-pill { height: 32px; }
   main { padding-top: 20px; }
   .page-head { margin-bottom: 18px; }

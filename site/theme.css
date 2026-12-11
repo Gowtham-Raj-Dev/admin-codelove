@@ -196,6 +196,8 @@
 
 /* KPI tiles (chart tabs): one row on wide screens, each with its own colour */
 .kc-tabs { grid-template-columns: repeat(auto-fit, minmax(124px, 1fr)); }
+@media (max-width: 680px) { .kc-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 359px) { .kc-tab { padding: 10px 12px; } .kc-value { font-size: 19px; } }
 .kc-tab { --k: #2563eb; padding: 16px 16px 14px; }
 .kc-tab:nth-child(7n+2) { --k: #8b5cf6; }
 .kc-tab:nth-child(7n+3) { --k: #ec4899; }

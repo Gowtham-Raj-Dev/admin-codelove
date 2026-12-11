@@ -340,8 +340,8 @@
     const daysList = Object.entries(s.daily).sort((a, b) => b[0].localeCompare(a[0]));
     if (daysList.length) {
       const dailyCard = el('section', 'card', `<div class="card-head"><h2>Daily breakdown</h2><span class="note">Delete any bot-polluted day document</span></div>
-        <div class="tbl"><table><thead><tr><th>Day</th><th class="num">Visitors</th><th class="num">Views</th><th class="num">Avg / visitor</th><th class="num">Clicks</th><th></th></tr></thead>
-        <tbody>${daysList.map(([d, t]) => `<tr><td>${esc(fmtDate(d))}</td><td class="num">${num(t.u)}</td><td class="num">${num(t.v)}</td><td class="num">${dur(div(t.sec, t.u))}</td><td class="num">${num(t.c)}</td><td class="num"><button type="button" class="btn del-day" data-day="${esc(d)}">Delete</button></td></tr>`).join('')}</tbody></table></div>`);
+        <div class="table-wrap"><table><thead><tr><th>Day</th><th class="num">Visitors</th><th class="num">Views</th><th class="num">Avg / visitor</th><th class="num">Clicks</th><th></th></tr></thead>
+        <tbody>${daysList.map(([d, t]) => `<tr><td>${esc(fmtDate(d))}</td><td class="num">${num(t.u)}</td><td class="num">${num(t.v)}</td><td class="num">${dur(div(t.sec, t.u))}</td><td class="num">${num(t.c)}</td><td class="num"><button type="button" class="btn sm del-day" data-day="${esc(d)}">Delete</button></td></tr>`).join('')}</tbody></table></div>`);
       dailyCard.querySelectorAll('.del-day').forEach((btn) => {
         btn.onclick = async () => {
           const dayKey = btn.dataset.day;
