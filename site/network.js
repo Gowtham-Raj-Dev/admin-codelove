@@ -39,13 +39,14 @@
 
   function defaultItem(host) {
     const m = DEFAULT_META[host];
+    const show = host !== 'downloader.codelove.in';
     return {
       h: host,
       n: (m && m[0]) || NAMES[host] || host.split('.')[0],
       c: (m && m[1]) || 'Tools',
       d: (m && m[2]) || `Free online tool on ${host}`,
-      fl: true,
-      ft: true,
+      fl: show,
+      ft: show,
     };
   }
 

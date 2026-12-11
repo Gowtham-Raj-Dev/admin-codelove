@@ -653,11 +653,17 @@
     ['downloader.codelove.in', 'Downloader', 'Media', 'Save reels, shorts & social clips'],
     ['gowtham.codelove.in', 'Gowtham', 'Profile', 'Creator portfolio & 3D experiments']
   ];
+  function allowNetItem(x) {
+    return !(host === 'codelove.in' && x.h === 'downloader.codelove.in');
+  }
   function defaultNetCfg() {
     return {
       fl: true, ft: true, pos: 'bottom-right',
       title: 'CodeLove Community', sub: 'All free 3D assets, AI tools, video utilities & games',
-      s: DEFAULT_NET_SITES.map(function (r) { return { h: r[0], n: r[1], c: r[2], d: r[3], fl: true, ft: true }; })
+      s: DEFAULT_NET_SITES.map(function (r) {
+        var on = r[0] !== 'downloader.codelove.in';
+        return { h: r[0], n: r[1], c: r[2], d: r[3], fl: on, ft: on };
+      }).filter(allowNetItem)
     };
   }
   function parseNetDoc(j) {
@@ -668,7 +674,7 @@
       var raw = f.b && f.b.stringValue ? JSON.parse(f.b.stringValue) : {};
       var arr = Array.isArray(raw.s) ? raw.s.map(function (it) {
         return { h: String(it.h || '').toLowerCase(), n: String(it.n || it.h || ''), c: String(it.c || 'Tools'), d: String(it.d || ''), fl: it.fl !== false, ft: it.ft !== false };
-      }).filter(function (x) { return x.h; }) : def.s;
+      }).filter(function (x) { return x.h && allowNetItem(x); }) : def.s;
       return {
         fl: !(f.on && f.on.booleanValue === false) && raw.fl !== false,
         ft: !(f.on && f.on.booleanValue === false) && raw.ft !== false,
