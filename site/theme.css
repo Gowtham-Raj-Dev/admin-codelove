@@ -161,7 +161,7 @@
 /* phones / tablets: same two parts in the slide-in drawer */
 @media (max-width: 960px) {
   .shell { background: none; }
-  .side { width: min(330px, 92vw); background: var(--side); }
+  .side { width: min(330px, 94vw); height: 100dvh; background: var(--side); }
   .side-close { position: relative; z-index: 1; }
 }
 

@@ -458,9 +458,11 @@
   function table(container, cols, data, opts = {}) {
     let sortKey = opts.sort || cols.find((c) => c.num)?.key, asc = !!opts.asc, q = '', shown = opts.pageSize || 50;
     const X = opts.expand, open = new Set();
-    container.innerHTML = `${opts.search ? `<div class="table-tools"><label class="search">${icon('search')}<input type="search" placeholder="${esc(opts.search)}" aria-label="Search"></label><span class="muted count"></span></div>` : ''}<div class="table-wrap"><table><thead><tr>${cols.map((c) => `<th data-k="${c.key}" class="${c.num ? 'num' : ''}" tabindex="0" aria-sort="none">${esc(c.label)}</th>`).join('')}</tr></thead><tbody></tbody></table></div><div class="more"></div>`;
-    const tbody = $('tbody', container), more = $('.more', container), count = $('.count', container);
-    const draw = () => {
+    const initTable = () => {
+      container.innerHTML = `${opts.search ? `<div class="table-tools"><label class="search">${icon('search')}<input type="search" placeholder="${esc(opts.search)}" aria-label="Search"></label><span class="muted count"></span></div>` : ''}<div class="table-wrap"><table><thead><tr>${cols.map((c) => `<th data-k="${c.key}" class="${c.num ? 'num' : ''}" tabindex="0" aria-sort="none">${esc(c.label)}</th>`).join('')}</tr></thead><tbody></tbody></table></div><div class="more"></div>`;
+    };
+    const drawRows = () => {
+      const tbody = $('tbody', container), more = $('.more', container), count = $('.count', container);
       const d = q ? data.filter((r) => cols.some((c) => !c.num && String(r[c.key] ?? '').toLowerCase().includes(q)) || String(r.title || '').toLowerCase().includes(q)) : data.slice();
       const col = cols.find((c) => c.key === sortKey);
       d.sort((a, b) => { const x = a[sortKey], y = b[sortKey]; const r = col?.num ? (x ?? -1) - (y ?? -1) : String(x).localeCompare(String(y)); return asc ? r : -r; });
@@ -482,9 +484,13 @@
         th.setAttribute('aria-sort', on ? (asc ? 'ascending' : 'descending') : 'none');
       });
       if (count) count.textContent = `${num(d.length)} ${d.length === 1 ? 'row' : 'rows'}`;
-      more.innerHTML = d.length > shown ? `<button class="btn">Show more (${num(d.length - shown)} left)</button>` : '';
+      more.innerHTML = d.length > shown ? `<button type="button" class="btn">Show more (${num(d.length - shown)} left)</button>` : '';
       const btn = $('button', more); if (btn) btn.onclick = () => { shown += 100; draw(); };
     };
+    const draw = () => preserveScroll(drawRows, container);
+    if (window.scrollY > 0 && container.offsetHeight > 0) preserveScroll(() => { initTable(); drawRows(); }, container);
+    else { initTable(); drawRows(); }
+    const tbody = $('tbody', container);
     const sortBy = (th) => { if (sortKey === th.dataset.k) asc = !asc; else { sortKey = th.dataset.k; asc = !!cols.find((c) => c.key === sortKey)?.lowFirst; } draw(); };
     container.querySelectorAll('th').forEach((th) => {
       th.addEventListener('click', () => sortBy(th));
@@ -497,11 +503,10 @@
       const k = tr.dataset.x, viaBtn = !!e.target.closest('.xbtn');
       if (open.has(k)) open.delete(k); else open.add(k);
       draw();
-      if (viaBtn) [...tbody.querySelectorAll('tr.xrow')].find((x) => x.dataset.x === k)?.querySelector('.xbtn').focus();
+      if (viaBtn) [...tbody.querySelectorAll('tr.xrow')].find((x) => x.dataset.x === k)?.querySelector('.xbtn')?.focus({ preventScroll: true });
     });
     const input = $('input[type=search]', container);
     if (input) input.addEventListener('input', () => { q = input.value.trim().toLowerCase(); shown = opts.pageSize || 50; draw(); });
-    draw();
     return { redraw: draw }; // after the row objects in `data` change
   }
 
@@ -522,11 +527,38 @@
     if (app.dataset.filled) app.classList.add('busy');
     else app.innerHTML = `<div class="loading"><span class="spinner"></span>${esc(msg)}</div>`;
   }
+  function preserveScroll(fn, host = app) {
+    const sx = window.scrollX || document.documentElement.scrollLeft || 0;
+    const sy = window.scrollY || document.documentElement.scrollTop || 0;
+    const ownLock = sy > 0 && host && !host.dataset.scrollLock && host.offsetHeight > 0;
+    const prevMinH = ownLock ? host.style.minHeight : '';
+    if (ownLock) {
+      host.dataset.scrollLock = '1';
+      host.style.minHeight = host.offsetHeight + 'px';
+    }
+    try {
+      return fn();
+    } finally {
+      if (sy > 0 || sx > 0) window.scrollTo(sx, sy);
+      requestAnimationFrame(() => {
+        if (ownLock) {
+          host.style.minHeight = prevMinH;
+          delete host.dataset.scrollLock;
+        }
+        if (sy > 0 || sx > 0) window.scrollTo(sx, sy);
+      });
+    }
+  }
   /** Replace the view. keep=false for sign-in / error screens (next load shows the spinner again). */
   function paint(html, keep = true) {
-    app.classList.remove('busy');
-    if (keep) app.dataset.filled = '1'; else delete app.dataset.filled;
-    app.innerHTML = html;
+    const hadFilled = app.dataset.filled === '1';
+    const apply = () => {
+      app.classList.remove('busy');
+      if (keep) app.dataset.filled = '1'; else delete app.dataset.filled;
+      app.innerHTML = html;
+    };
+    if (keep && hadFilled && (window.scrollY || 0) > 0) preserveScroll(apply, app);
+    else apply();
   }
   const el = (tag, cls, html = '') => { const e = document.createElement(tag); if (cls) e.className = cls; if (html) e.innerHTML = html; return e; };
 
@@ -710,6 +742,6 @@
     PRESETS, range, rangeBounds, currentRange, setRange, rangeLabel, axisMax,
     icon, logo, favicon, favOk, favErr, popover, closePop, selectMenu,
     showTip, hideTip, lineChart, kpiChart, columns, sparkline, deltaHtml, table, barList,
-    pageHead, loading, paint, el, gAuth, gGate, gReconnect, gSignIn, oauthHelp, G_LOGO, GA_SCOPE, GSC_SCOPE, ADS_SCOPE, rerender,
+    pageHead, loading, paint, preserveScroll, el, gAuth, gGate, gReconnect, gSignIn, oauthHelp, G_LOGO, GA_SCOPE, GSC_SCOPE, ADS_SCOPE, rerender,
   };
 })();

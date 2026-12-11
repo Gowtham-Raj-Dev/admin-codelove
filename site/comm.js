@@ -260,11 +260,11 @@
 
     const kpis = `
       <div class="stat-grid comm-stats">
-        <div class="stat-card"><div class="stat-label">Total visible</div><div class="stat-value">${num(counts.all)}</div></div>
-        <div class="stat-card ${counts.open ? 'comm-stat-warn' : ''}"><div class="stat-label">Needs reply</div><div class="stat-value">${num(counts.open)}</div></div>
-        <div class="stat-card"><div class="stat-label">Replied</div><div class="stat-value">${num(counts.replied)}</div></div>
-        <div class="stat-card"><div class="stat-label">Planned / Done</div><div class="stat-value">${num(counts.planned + counts.done)}</div></div>
-        <div class="stat-card"><div class="stat-label">Hidden</div><div class="stat-value">${num(counts.hidden)}</div></div>
+        <div class="stat"><div class="stat-label">Total visible</div><div class="stat-value">${num(counts.all)}</div></div>
+        <div class="stat ${counts.open ? 'comm-stat-warn' : ''}"><div class="stat-label">Needs reply</div><div class="stat-value">${num(counts.open)}</div></div>
+        <div class="stat"><div class="stat-label">Replied</div><div class="stat-value">${num(counts.replied)}</div></div>
+        <div class="stat"><div class="stat-label">Planned / Done</div><div class="stat-value">${num(counts.planned + counts.done)}</div></div>
+        <div class="stat"><div class="stat-label">Hidden</div><div class="stat-value">${num(counts.hidden)}</div></div>
       </div>`;
 
     const statusTabs = [
@@ -419,7 +419,7 @@
         uiState.q = srch.value;
         renderInbox(alive, site);
         const next = $('#commSearch', app);
-        if (next) { next.focus(); try { next.setSelectionRange(pos, pos); } catch {} }
+        if (next) { next.focus({ preventScroll: true }); try { next.setSelectionRange(pos, pos); } catch {} }
       };
     }
     const zClose = $('#commZoomClose', app), zBg = $('#commZoom', app);

@@ -282,7 +282,7 @@
   document.addEventListener('pointerdown', () => {
     const G = CL.gAuth;
     if (renewing || G.token() || !(G.known(CL.GA_SCOPE) || G.known(CL.GSC_SCOPE))) return;
-    if (state.src === 'own' || state.src === 'comm' || state.src === 'gm' || state.src === 'am') return; // these sections don't use the Google OAuth token
+    if (state.src === 'own' || state.src === 'comm' || state.src === 'usr' || state.src === 'gm' || state.src === 'am' || state.src === 'net') return; // these sections don't use the Google OAuth token
     renewing = true;
     G.renew(true).then(() => { if (state.src !== 'own' && state.src !== 'comm') route(); }, () => {}).finally(() => { renewing = false; });
   }, true);
@@ -300,14 +300,14 @@
     lastTab[state.src] = state.tab;
     const navEntry = NAV.find((x) => x.src === state.src);
     if (navEntry && navEntry.group) lastGroupSrc[navEntry.group] = state.src;
-    if (prev.src !== state.src) delete $('#app').dataset.filled; // don't dim one section's page while the other loads
+    const navChanged = prev.tab !== state.tab || prev.src !== state.src;
+    if (navChanged) { delete $('#app').dataset.filled; scrollTo({ top: 0 }); }
     document.body.dataset.src = state.src;
     renderNav(); renderFilters(); renderAccount();
     OWN.updateBadge();
     COMM.updateBadge();
     const ctx = { R: currentRange(), alive, site: state.site, tab: state.tab, params: state.params };
     SECTION[state.src]().route(ctx);
-    if (prev.tab !== state.tab || prev.src !== state.src) scrollTo({ top: 0 });
   }
   addEventListener('hashchange', route);
   addEventListener('cl-am-key', () => renderNav()); // AdMaven key saved/removed: update its connection dot
