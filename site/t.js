@@ -624,7 +624,272 @@
     addEventListener('keydown', function onKey(e) { if (e.key === 'Escape' && box.isConnected) { close(true); removeEventListener('keydown', onKey); } });
   }
 
-  function start() { visit(true); checkUser(); askSetup(); }
+  // ---------- CodeLove Floating Icon + Community Websites Drawer + Footer Sync ----------
+  var NET_DOC_URL = 'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/mt/codelove_network?key=' + API_KEY;
+  var NET_CACHE_KEY = 'cl_net_cfg_v1';
+  var DEFAULT_NET_SITES = [
+    ['codelove.in', 'CodeLove', 'Hub', 'Main hub · all free creator & dev tools'],
+    ['icons.codelove.in', 'VectorIcons', 'Design', '4,100+ SVG icons, CSS loaders & UI blocks'],
+    ['hdri.codelove.in', 'HDRI Studio', '3D', '640+ free CC0 3D skies & lighting rigs'],
+    ['pbr-textures.codelove.in', 'PBR Textures', '3D', '1,080+ seamless PBR textures & 3D studio'],
+    ['models.codelove.in', '3D Models', '3D', 'Free .GLB / .GLTF 3D models for Blender & web'],
+    ['audiototext.codelove.in', 'Audio to Text', 'Audio & AI', 'Transcribe audio & video with timestamps'],
+    ['audiotranslator.codelove.in', 'Audio Translator', 'Audio & AI', 'Translate voice, audio & video to English'],
+    ['noiseremover.codelove.in', 'Noise Remover', 'Audio & AI', 'Remove background noise from voice & video'],
+    ['videocut.codelove.in', 'Video Cut', 'Video', 'Trim clips & convert landscape to Shorts'],
+    ['videomaker.codelove.in', 'AI Video Maker', 'Video', 'Create cartoon & AI story videos free'],
+    ['videotogif.codelove.in', 'Video to GIF', 'Video', 'Convert & compress MP4 to crisp GIFs'],
+    ['videotoimages.codelove.in', 'Video to Images', 'Video', 'Extract HD frames & convert media'],
+    ['satisfying-video-maker.codelove.in', 'Satisfying Maker', 'Video', 'Browser physics ASMR simulation studio'],
+    ['toolkit.codelove.in', 'Toolkit', 'Dev & Tools', 'Free image, PDF, JSON & file converters'],
+    ['webly.codelove.in', 'Webly', 'Dev & Tools', 'Website analytics tracker & deep SEO audit'],
+    ['linkinbio.codelove.in', 'Link in Bio', 'Creators', 'Free creator bio page & link builder'],
+    ['minisites.codelove.in', 'Minisites', 'Creators', 'Launch instant landing pages in seconds'],
+    ['utubeflow.codelove.in', 'UTubeFlow', 'Creators', 'YouTube scheduling & workflow tools'],
+    ['games.codelove.in', '3D Games', 'Games', 'Free 3D browser games without download'],
+    ['voltarc.codelove.in', 'VOLTARC', 'Games', '3,000+ instant HTML5 & WebGL arcade games'],
+    ['javaplay.codelove.in', 'JavaPlay', 'Games', 'Classic J2ME mobile Java games emulator'],
+    ['apps.codelove.in', 'CodeLove Apps', 'Mobile', 'Free Android games & utility APKs'],
+    ['downloader.codelove.in', 'Downloader', 'Media', 'Save reels, shorts & social clips'],
+    ['gowtham.codelove.in', 'Gowtham', 'Profile', 'Creator portfolio & 3D experiments']
+  ];
+  function defaultNetCfg() {
+    return {
+      fl: true, ft: true, pos: 'bottom-right',
+      title: 'CodeLove Community', sub: 'All free 3D assets, AI tools, video utilities & games',
+      s: DEFAULT_NET_SITES.map(function (r) { return { h: r[0], n: r[1], c: r[2], d: r[3], fl: true, ft: true }; })
+    };
+  }
+  function parseNetDoc(j) {
+    var def = defaultNetCfg();
+    try {
+      var f = j && j.fields;
+      if (!f) return def;
+      var raw = f.b && f.b.stringValue ? JSON.parse(f.b.stringValue) : {};
+      var arr = Array.isArray(raw.s) ? raw.s.map(function (it) {
+        return { h: String(it.h || '').toLowerCase(), n: String(it.n || it.h || ''), c: String(it.c || 'Tools'), d: String(it.d || ''), fl: it.fl !== false, ft: it.ft !== false };
+      }).filter(function (x) { return x.h; }) : def.s;
+      return {
+        fl: !(f.on && f.on.booleanValue === false) && raw.fl !== false,
+        ft: !(f.on && f.on.booleanValue === false) && raw.ft !== false,
+        pos: raw.pos === 'middle-right' ? 'middle-right' : 'bottom-right',
+        title: (f.s && f.s.stringValue) || def.title,
+        sub: raw.sub || def.sub,
+        s: arr.length ? arr : def.s
+      };
+    } catch (e) { return def; }
+  }
+  function hostFromHref(href) {
+    try { return new URL(href, location.origin).hostname.replace(/^www\./, '').toLowerCase(); } catch (e) { return ''; }
+  }
+  function syncFooter(netCfg) {
+    try {
+      var footers = document.querySelectorAll('footer');
+      if (!footers.length) return;
+      var byHost = {};
+      (netCfg.s || []).forEach(function (item) { byHost[item.h] = item; });
+
+      footers.forEach(function (ftEl) {
+        var box = ftEl.querySelector('[data-cl-network-footer], nav[aria-label*="CodeLove network" i]');
+        if (!box) {
+          var heads = ftEl.querySelectorAll('h2, h3, h4, p, div');
+          for (var i = 0; i < heads.length; i++) {
+            var txt = (heads[i].textContent || '').trim();
+            if (/^CodeLove\s*network$/i.test(txt)) { box = heads[i].parentElement; break; }
+          }
+        }
+        if (!box) return;
+        if (box.__clOrigDisp == null) box.__clOrigDisp = box.style.display || '';
+
+        if (!netCfg.ft) {
+          box.style.display = 'none';
+          return;
+        }
+        box.style.display = box.__clOrigDisp;
+
+        // Clean any previous dynamic insertions before re-syncing
+        var oldDyn = box.querySelectorAll('[data-cl-dyn-foot]');
+        for (var j = 0; j < oldDyn.length; j++) oldDyn[j].remove();
+
+        var links = box.querySelectorAll('a[href*="codelove.in"]');
+        var present = {};
+        var refAnchor = null;
+        for (var k = 0; k < links.length; k++) {
+          var a = links[k];
+          if (a.closest('[data-cl-keep]')) continue;
+          var ah = hostFromHref(a.getAttribute('href'));
+          if (!ah) continue;
+          present[ah] = true;
+          if (!refAnchor) refAnchor = a;
+          var wrap = a.closest('li') || a;
+          var rec = byHost[ah];
+          wrap.style.display = rec && rec.ft === false ? 'none' : '';
+        }
+
+        if (refAnchor) {
+          var refLi = refAnchor.closest('li');
+          var listParent = refLi ? refLi.parentElement : refAnchor.parentElement;
+          (netCfg.s || []).forEach(function (item) {
+            if (!item.ft || present[item.h]) return;
+            var node = (refLi || refAnchor).cloneNode(true);
+            node.setAttribute('data-cl-dyn-foot', item.h);
+            node.style.display = '';
+            var lnk = refLi ? node.querySelector('a') : node;
+            if (lnk) {
+              lnk.href = 'https://' + item.h;
+              lnk.title = item.n + (item.d ? ' — ' + item.d : '');
+              lnk.target = '_blank';
+              lnk.rel = 'noopener noreferrer';
+              lnk.textContent = item.n;
+            }
+            if (listParent) listParent.appendChild(node);
+          });
+        }
+      });
+    } catch (e) { }
+  }
+  function renderFloater(netCfg) {
+    var prev = document.querySelector('[data-cl-floater]');
+    var items = (netCfg.s || []).filter(function (x) { return x.fl !== false; });
+    if (!netCfg.fl || !items.length || host === 'admin.codelove.in') {
+      if (prev) prev.remove();
+      return;
+    }
+    if (!prev) {
+      prev = document.createElement('div');
+      prev.setAttribute('data-cl-floater', '');
+      document.body.appendChild(prev);
+    }
+    var posCss = netCfg.pos === 'middle-right'
+      ? 'position:fixed;z-index:2147482900;right:14px;top:50%;transform:translateY(-50%);'
+      : 'position:fixed;z-index:2147482900;right:16px;bottom:20px;';
+    prev.style.cssText = posCss;
+    var root = prev.shadowRoot || (prev.attachShadow ? prev.attachShadow({ mode: 'open' }) : prev);
+    function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
+
+    var cats = ['All'];
+    items.forEach(function (x) { if (x.c && cats.indexOf(x.c) === -1) cats.push(x.c); });
+
+    root.innerHTML = '<style>'
+      + ':host{all:initial}*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}'
+      + '.fab{position:relative;display:grid;place-items:center;width:48px;height:48px;padding:0;border-radius:15px;border:1px solid rgba(255,255,255,.18);background:#09090b;cursor:pointer;box-shadow:0 10px 28px rgba(0,0,0,.35),0 0 0 1px rgba(0,0,0,.15);transition:transform .18s ease,box-shadow .18s ease}'
+      + '.fab:hover{transform:translateY(-2px) scale(1.04);box-shadow:0 14px 34px rgba(37,99,235,.35)}'
+      + '.fab img{width:38px;height:38px;border-radius:11px;display:block}'
+      + '.fab .cnt{position:absolute;top:-5px;right:-5px;min-width:19px;height:19px;padding:0 5px;border-radius:999px;background:#2563eb;color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center;border:2px solid #fff}'
+      + '.box{position:fixed;right:16px;bottom:78px;width:400px;max-width:calc(100vw - 24px);max-height:min(560px,calc(100vh - 104px));display:flex;flex-direction:column;background:#0f1117;color:#f8fafc;border:1px solid rgba(255,255,255,.14);border-radius:20px;box-shadow:0 24px 60px rgba(0,0,0,.55);overflow:hidden;animation:clPop .18s ease}'
+      + '@keyframes clPop{from{opacity:0;transform:translateY(10px) scale(.97)}to{opacity:1;transform:none}}'
+      + '.hd{display:flex;align-items:center;gap:10px;padding:14px 16px 12px;border-bottom:1px solid rgba(255,255,255,.09);background:#141720}'
+      + '.hd img{width:34px;height:34px;border-radius:10px;flex-shrink:0}'
+      + '.hd-t{min-width:0;flex:1}.hd-t b{display:block;font-size:14.5px;font-weight:700;letter-spacing:-.01em;color:#fff}.hd-t span{display:block;font-size:11.5px;color:#94a3b8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+      + '.x{width:30px;height:30px;border:0;border-radius:9px;background:rgba(255,255,255,.07);color:#cbd5e1;font-size:18px;line-height:1;cursor:pointer}.x:hover{background:rgba(255,255,255,.16);color:#fff}'
+      + '.tools{padding:10px 14px 8px;border-bottom:1px solid rgba(255,255,255,.07)}'
+      + '.srch{width:100%;height:34px;padding:0 11px;border-radius:10px;border:1px solid rgba(255,255,255,.12);background:#09090b;color:#f8fafc;font-size:12.5px;outline:none}.srch:focus{border-color:#3b82f6}.srch::placeholder{color:#64748b}'
+      + '.cats{display:flex;gap:5px;overflow-x:auto;padding:8px 0 2px;scrollbar-width:none}.cats::-webkit-scrollbar{display:none}'
+      + '.cat{flex-shrink:0;border:1px solid rgba(255,255,255,.1);background:rgba(255,255,255,.04);color:#cbd5e1;border-radius:8px;padding:4px 9px;font-size:11px;font-weight:600;cursor:pointer}.cat.on{background:#2563eb;border-color:#2563eb;color:#fff}'
+      + '.grid{padding:12px 14px;overflow-y:auto;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}'
+      + '.tile{display:flex;align-items:flex-start;gap:9px;padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.08);background:rgba(255,255,255,.035);text-decoration:none;color:inherit;transition:border-color .15s,background .15s,transform .15s;min-width:0}'
+      + '.tile:hover{border-color:#3b82f6;background:rgba(37,99,235,.14);transform:translateY(-1px)}.tile.cur{border-color:rgba(56,189,248,.65);background:rgba(56,189,248,.12)}'
+      + '.fav{width:24px;height:24px;border-radius:7px;flex-shrink:0;margin-top:1px;background:#1e293b;object-fit:contain}'
+      + '.fav-b{width:24px;height:24px;border-radius:7px;flex-shrink:0;margin-top:1px;background:#2563eb;color:#fff;font-size:11px;font-weight:800;display:grid;place-items:center}'
+      + '.tb{min-width:0;flex:1}.tb-top{display:flex;align-items:center;gap:5px}.tb-name{font-size:12.5px;font-weight:700;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}'
+      + '.cur-tag{font-size:9px;font-weight:700;padding:1px 5px;border-radius:99px;background:#0284c7;color:#fff;flex-shrink:0}'
+      + '.tb-desc{margin-top:2px;font-size:10.5px;line-height:1.3;color:#94a3b8;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}'
+      + '.ft{display:flex;align-items:center;justify-content:space-between;padding:9px 14px;border-top:1px solid rgba(255,255,255,.08);background:#141720;font-size:11px;color:#94a3b8}'
+      + '.ft a{color:#60a5fa;font-weight:600;text-decoration:none}.ft a:hover{text-decoration:underline}'
+      + '@media (max-width:460px){.box{right:12px;left:12px;width:auto;bottom:74px}.grid{grid-template-columns:1fr}}'
+      + '</style>'
+      + '<button type="button" class="fab" aria-label="Open CodeLove Community Websites" title="CodeLove Community (' + items.length + ' sites)">'
+      + '<img src="https://admin.codelove.in/img/codelove.png" alt="CodeLove"><span class="cnt">' + items.length + '</span></button>'
+      + '<section class="box" role="dialog" aria-label="' + esc(netCfg.title) + '" hidden>'
+      + '<div class="hd"><img src="https://admin.codelove.in/img/codelove.png" alt="CodeLove"><div class="hd-t"><b>' + esc(netCfg.title) + '</b><span>' + esc(netCfg.sub) + '</span></div><button type="button" class="x" aria-label="Close">×</button></div>'
+      + '<div class="tools"><input type="search" class="srch" placeholder="Search ' + items.length + ' CodeLove sites & tools..." aria-label="Search websites"><div class="cats">'
+      + cats.map(function (c, i) { return '<button type="button" class="cat' + (i === 0 ? ' on' : '') + '" data-c="' + esc(c) + '">' + esc(c) + '</button>'; }).join('')
+      + '</div></div>'
+      + '<div class="grid"></div>'
+      + '<div class="ft"><span>' + items.length + ' live tools &amp; apps</span><a href="https://codelove.in" target="_blank" rel="noopener noreferrer">Open codelove.in →</a></div>'
+      + '</section>';
+
+    var q = function (s) { return root.querySelector(s); };
+    var box = q('.box'), fab = q('.fab'), grid = q('.grid'), srch = q('.srch'), closeBtn = q('.x');
+    var activeCat = 'All', query = '';
+
+    function drawGrid() {
+      var ql = query.trim().toLowerCase();
+      var list = items.filter(function (x) {
+        if (activeCat !== 'All' && x.c !== activeCat) return false;
+        if (!ql) return true;
+        return (x.n + ' ' + x.h + ' ' + x.d + ' ' + x.c).toLowerCase().indexOf(ql) !== -1;
+      });
+      grid.innerHTML = list.length ? list.map(function (it) {
+        var isCur = it.h === host;
+        return '<a class="tile' + (isCur ? ' cur' : '') + '" href="https://' + esc(it.h) + '" target="_blank" rel="noopener noreferrer">'
+          + '<img class="fav" src="https://' + esc(it.h) + '/favicon.ico" alt="" loading="lazy" data-h="' + esc(it.h) + '" data-t="0">'
+          + '<span class="tb"><span class="tb-top"><span class="tb-name">' + esc(it.n) + '</span>' + (isCur ? '<span class="cur-tag">Here</span>' : '') + '</span>'
+          + '<span class="tb-desc">' + esc(it.d || it.h) + '</span></span></a>';
+      }).join('') : '<div style="grid-column:1/-1;text-align:center;padding:24px;color:#94a3b8;font-size:12px">No matching websites</div>';
+
+      var imgs = grid.querySelectorAll('img.fav');
+      for (var i = 0; i < imgs.length; i++) {
+        imgs[i].onerror = function () {
+          var im = this, tr = Number(im.getAttribute('data-t') || 0), h = im.getAttribute('data-h');
+          if (tr === 0) { im.setAttribute('data-t', '1'); im.src = 'https://' + h + '/icon.svg'; }
+          else if (tr === 1) { im.setAttribute('data-t', '2'); im.src = 'https://' + h + '/apple-icon.png'; }
+          else {
+            var sp = document.createElement('span');
+            sp.className = 'fav-b';
+            sp.textContent = (h || 'C').charAt(0).toUpperCase();
+            im.replaceWith(sp);
+          }
+        };
+      }
+    }
+    drawGrid();
+
+    function setOpen(open) {
+      box.hidden = !open;
+      fab.setAttribute('aria-expanded', String(open));
+      if (open && innerWidth > 520) setTimeout(function () { srch.focus(); }, 30);
+    }
+    fab.onclick = function (e) { e.stopPropagation(); setOpen(box.hidden); };
+    closeBtn.onclick = function () { setOpen(false); };
+    srch.oninput = function (e) { query = e.target.value; drawGrid(); };
+    root.querySelectorAll('.cat').forEach(function (b) {
+      b.onclick = function () {
+        activeCat = b.getAttribute('data-c');
+        root.querySelectorAll('.cat').forEach(function (x) { x.classList.toggle('on', x === b); });
+        drawGrid();
+      };
+    });
+    document.addEventListener('pointerdown', function (e) { if (!box.hidden && !prev.contains(e.target)) setOpen(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !box.hidden) setOpen(false); });
+  }
+  function networkSetup() {
+    var force = /[?&]cl_net=1/.test(location.search);
+    var lastJson = '';
+    function apply(cfg) {
+      var s = JSON.stringify(cfg);
+      if (s === lastJson) return;
+      lastJson = s;
+      renderFloater(cfg);
+      syncFooter(cfg);
+    }
+    var cached = null;
+    try { cached = JSON.parse(sg(NET_CACHE_KEY) || 'null'); } catch (e) { }
+    if (!force && cached && cached.cfg) {
+      apply(cached.cfg);
+      if (Date.now() - (cached.at || 0) < 15000) return;
+    } else {
+      apply(defaultNetCfg());
+    }
+    fetch(NET_DOC_URL).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+      if (!j || !j.fields) return;
+      var cfg = parseNetDoc(j);
+      ss(NET_CACHE_KEY, JSON.stringify({ at: Date.now(), cfg: cfg }));
+      apply(cfg);
+    }).catch(function () { });
+  }
+
+  function start() { visit(true); checkUser(); askSetup(); networkSetup(); }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();
