@@ -1,5 +1,6 @@
 /* Ads section: AdMaven + Adsterra together.
  *   #/admaven            All ads: both networks side by side
+ *   #/admaven/daily      Daily revenue table (own From/To filter, default since ads started) with totals + CSV
  *   #/admaven/admaven    AdMaven earnings per zone        #/admaven/adsterra  Adsterra earnings (adsterra.js)
  *   #/admaven/impact     Before vs after ads (our own tracker)
  *   #/admaven/countries  CPM per country                  #/admaven/setup     both API keys
@@ -204,6 +205,100 @@
         { k: 'imp', label: 'Impressions', value: num(T.imp), delta: deltaHtml(T.imp, Tp.imp), fmt: num, axis: compact },
       ],
     }));
+  }
+
+  // ---------- Daily revenue: one row per day, own From/To filter (defaults to "since ads started") ----------
+  const RKEY = 'cl_rev_range';
+  const money2 = (v) => '$' + (Number(v) || 0).toFixed(2);
+  const ddmmyyyy = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
+  function revRange() {
+    const today = CL.iso(CL.istToday());
+    let s = {};
+    try { s = JSON.parse(CL.store.get(RKEY) || '{}') || {}; } catch {}
+    let from = /^\d{4}-\d{2}-\d{2}$/.test(s.from || '') ? s.from : SINCE, to = /^\d{4}-\d{2}-\d{2}$/.test(s.to || '') ? s.to : today;
+    if (s.preset === 'since' || !s.preset) { from = SINCE; to = today; }
+    else if (s.preset === '7') { to = today; from = CL.iso(CL.addDays(CL.istToday(), -6)); }
+    else if (s.preset === 'month') { to = today; from = today.slice(0, 8) + '01'; }
+    if (to > today) to = today;
+    if (from < SINCE) from = SINCE; // no ads before this day
+    if (to < from) to = from;
+    if (from > to) from = to;
+    return { from, to, preset: s.preset || 'since' };
+  }
+  let revSort = { k: 'date', asc: false };
+  async function viewDaily(alive) {
+    const amOn = !!getKey(), atOn = AT.hasKey();
+    const F = revRange(), today = CL.iso(CL.istToday());
+    const soft = (p) => p.catch((e) => ({ __err: e.message }));
+    const [am, at] = await Promise.all([amOn ? soft(daily(F.from, F.to)) : null, atOn ? soft(AT.daily(F.from, F.to)) : null]);
+    if (!alive()) return;
+    const rows = [];
+    eachDay(F.from, F.to, (d) => {
+      const r = { date: d, am: 0, at: 0, imp: 0 };
+      if (am && !am.__err) for (const z of ZONES) { const x = (am[z.id] || {})[d]; if (x) { r.am += x.rev; r.imp += x.imp; } }
+      if (at && !at.__err) for (const h in at) { const x = at[h][d]; if (x) { r.at += x.rev; r.imp += x.imp; } }
+      r.rev = r.am + r.at;
+      if (r.rev || r.imp) rows.push(r);
+    });
+    const showAt = atOn && at && !at.__err;
+    const tot = rows.reduce((a, r) => ({ am: a.am + r.am, at: a.at + r.at, rev: a.rev + r.rev }), { am: 0, at: 0, rev: 0 });
+    const cols = [['date', 'Report date'], ...(showAt ? [['am', 'AdMaven'], ['at', 'Adsterra']] : []), ['rev', 'Total revenue']];
+    const errs = [am && am.__err ? `AdMaven: ${am.__err}` : '', at && at.__err ? `Adsterra: ${at.__err}` : ''].filter(Boolean);
+    const chip = (v, label) => `<button type="button" class="chip" data-p="${v}" aria-pressed="${F.preset === v}">${label}</button>`;
+
+    paint(pageHead(EYEBROW, 'Daily revenue', `Revenue for each day · ${showAt ? 'AdMaven + Adsterra' : 'AdMaven'} · ads started ${esc(CL.fmtDate(SINCE))}`, dashBtn)
+      + (!amOn && !atOn ? `<div class="banner warn">${icon('key')}<div><b>No ad network connected yet.</b> Add the API keys on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>.</div></div>` : '')
+      + errs.map((e) => `<div class="banner warn">${icon('alert')}<div>${esc(e)}</div></div>`).join('')
+      + `<form class="rev-filter" novalidate>
+          <label>From<input type="date" name="from" min="${SINCE}" max="${today}" value="${F.from}"></label>
+          <label>To<input type="date" name="to" min="${SINCE}" max="${today}" value="${F.to}"></label>
+          <div class="chips">${chip('since', 'Since ' + esc(CL.fmtDate(SINCE)))}${chip('7', 'Last 7 days')}${chip('month', 'This month')}</div>
+          <button class="btn" type="button" data-act="csv">${icon('download')}CSV</button>
+        </form>
+        <section class="card rev-card"><div class="table-wrap"><table class="rev-tbl">
+          <thead><tr>${cols.map(([k, l]) => `<th data-k="${k}" class="${k === 'date' ? '' : 'num'}${revSort.k === k ? ' sorted' + (revSort.asc ? ' asc' : '') : ''}" tabindex="0" aria-sort="${revSort.k === k ? (revSort.asc ? 'ascending' : 'descending') : 'none'}">${l}</th>`).join('')}</tr></thead>
+          <tbody></tbody>
+          <tfoot><tr><td>Total rows ${num(rows.length)}</td>${showAt ? `<td class="num">${money2(tot.am)}</td><td class="num">${money2(tot.at)}</td>` : ''}<td class="num">${money2(tot.rev)}</td></tr></tfoot>
+        </table></div></section>
+        ${tzNote}`);
+
+    const tbody = $('.rev-tbl tbody', app);
+    const draw = () => {
+      const d = rows.slice().sort((a, b) => { const r = revSort.k === 'date' ? a.date.localeCompare(b.date) : a[revSort.k] - b[revSort.k]; return revSort.asc ? r : -r; });
+      tbody.innerHTML = d.map((r) => `<tr><td>${ddmmyyyy(r.date)}</td>${showAt ? `<td class="num">${money2(r.am)}</td><td class="num">${money2(r.at)}</td>` : ''}<td class="num">${money2(r.rev)}</td></tr>`).join('')
+        || `<tr><td colspan="${cols.length}" class="empty-row">No revenue in these dates yet</td></tr>`;
+      $$('.rev-tbl th', app).forEach((th) => {
+        const on = th.dataset.k === revSort.k;
+        th.classList.toggle('sorted', on); th.classList.toggle('asc', on && revSort.asc);
+        th.setAttribute('aria-sort', on ? (revSort.asc ? 'ascending' : 'descending') : 'none');
+      });
+    };
+    const sortBy = (k) => { revSort = revSort.k === k ? { k, asc: !revSort.asc } : { k, asc: false }; draw(); };
+    $$('.rev-tbl th', app).forEach((th) => {
+      th.addEventListener('click', () => sortBy(th.dataset.k));
+      th.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sortBy(th.dataset.k); } });
+    });
+    draw();
+
+    const form = $('.rev-filter', app);
+    const reload = (s) => { CL.store.set(RKEY, JSON.stringify(s)); loading('Loading revenue…'); viewDaily(alive).catch((e) => { if (alive()) paint(`<div class="error">${icon('alert')}<div>${esc(e.message)}</div></div>`, false); }); };
+    form.addEventListener('change', (e) => {
+      if (e.target.type !== 'date') return;
+      let f = form.from.value || SINCE, t = form.to.value || today;
+      if (f > t) [f, t] = [t, f];
+      reload({ preset: 'custom', from: f, to: t });
+    });
+    $$('.chip[data-p]', form).forEach((c) => c.addEventListener('click', () => reload({ preset: c.dataset.p })));
+    $('[data-act=csv]', form).addEventListener('click', () => {
+      const head = cols.map(([, l]) => l).join(',');
+      const line = (r) => [ddmmyyyy(r.date), ...(showAt ? [r.am.toFixed(2), r.at.toFixed(2)] : []), r.rev.toFixed(2)].join(',');
+      const csv = [head, ...rows.map(line), [`Total rows ${rows.length}`, ...(showAt ? [tot.am.toFixed(2), tot.at.toFixed(2)] : []), tot.rev.toFixed(2)].join(',')].join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = `ads-revenue_${F.from}_${F.to}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
   }
 
   async function viewCountries(R, alive) {
@@ -428,10 +523,11 @@
     }
     if (tab === 'admaven' && !getKey()) return viewNoKey('AdMaven');
     if (tab === 'adsterra' && !AT.hasKey()) return AT.viewNoKey(EYEBROW, 'Adsterra');
-    const who = tab === 'admaven' ? 'AdMaven' : tab === 'adsterra' ? 'Adsterra' : 'ads';
+    const who = tab === 'admaven' ? 'AdMaven' : tab === 'adsterra' ? 'Adsterra' : tab === 'daily' ? 'revenue' : 'ads';
     loading(`Loading ${who}…`);
     try {
-      if (tab === 'countries') await viewCountries(R, alive);
+      if (tab === 'daily') await viewDaily(alive);
+      else if (tab === 'countries') await viewCountries(R, alive);
       else if (tab === 'admaven') await viewOverview(R, alive);
       else if (tab === 'adsterra') await AT.viewEarnings(EYEBROW, R, alive);
       else await viewAll(R, alive);

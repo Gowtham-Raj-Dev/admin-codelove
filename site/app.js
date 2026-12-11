@@ -23,7 +23,7 @@
     { src: 'ga', group: 'google', tabLabel: 'Google Analytics', title: 'Google Analytics', ic: 'bars', items: [['overview', 'Overview', 'overview'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live']] },
     { src: 'gsc', group: 'google', tabLabel: 'Google Search', title: 'Google Search', ic: 'search', items: [['overview', 'Keywords', 'key'], ['pages', 'Pages', 'pages'], ['index', 'Index status', 'task'], ['missing', 'Not showing', 'eyeoff']] },
     { src: 'ads', group: 'google', tabLabel: 'AdSense', title: 'AdSense', ic: 'coin', items: [['overview', 'Overview', 'overview'], ['sites', 'Sites & approval', 'verified'], ['setup', 'Setup', 'setup']] },
-    { src: 'am', tabLabel: 'Ads', title: 'Ads', ic: 'trend', items: [['overview', 'All ads', 'overview'], ['admaven', 'AdMaven', 'coin'], ['adsterra', 'Adsterra', 'coin'], ['impact', 'Before vs after ads', 'trend'], ['countries', 'Countries', 'globe'], ['setup', 'Setup', 'setup']] },
+    { src: 'am', tabLabel: 'Ads', title: 'Ads', ic: 'trend', items: [['overview', 'All ads', 'overview'], ['daily', 'Daily revenue', 'report'], ['admaven', 'AdMaven', 'coin'], ['adsterra', 'Adsterra', 'coin'], ['impact', 'Before vs after ads', 'trend'], ['countries', 'Countries', 'globe'], ['setup', 'Setup', 'setup']] },
     { src: 'gm', tabLabel: 'Games', title: 'Game Revenue', ic: 'game', items: [['overview', 'Overview', 'overview'], ['top', 'Most played', 'trend'], ['new', 'New games', 'addlink'], ['entry', 'Enter revenue', 'coin']] },
     { src: 'tools', tabLabel: 'Tools', title: 'Tools', ic: 'tool', items: [['overview', 'Site health', 'health'], ['uptime', 'Uptime', 'uptime'], ['checker', 'Page checker', 'fact'], ['broken', 'Broken links', 'linkoff'], ['ranks', 'Rank tracker', 'trend'], ['speed', 'PageSpeed', 'gauge'], ['utm', 'UTM link builder', 'addlink'], ['links', 'Quick links', 'bookmarks']] },
   ];
@@ -59,7 +59,7 @@
     else if (src === 'rep') { for (const t of ['daily', 'history', 'view', 'compare']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'usr') { for (const t of ['emails', 'regular', 'searches']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'gm') { for (const t of ['top', 'new', 'entry']) if (path.startsWith('/' + t)) tab = t; }
-    else if (src === 'am') { for (const t of ['countries', 'setup', 'impact', 'admaven', 'adsterra']) if (path.startsWith('/' + t)) tab = t; }
+    else if (src === 'am') { for (const t of ['countries', 'setup', 'impact', 'admaven', 'adsterra', 'daily']) if (path.startsWith('/' + t)) tab = t; }
     if (site) site = site.toLowerCase().replace(/[^a-z0-9.-]/g, '') || null;
     return { src, tab, site, params };
   }
@@ -157,7 +157,7 @@
     const tools = state.src === 'tools', toolsNoSite = tools && !['overview', 'speed', 'checker', 'broken', 'ranks'].includes(state.tab);
     const commSites = state.src === 'comm' && state.tab === 'sites';
     const gmEntry = state.src === 'gm' && state.tab === 'entry';
-    const amSetup = state.src === 'am' && (state.tab === 'setup' || state.tab === 'impact');
+    const amSetup = state.src === 'am' && (state.tab === 'setup' || state.tab === 'impact' || state.tab === 'daily'); // Daily revenue has its own From/To on the page
     rb.disabled = state.tab === 'live' || state.tab === 'tracker' || repOther || adsOther || gmEntry || amSetup || state.src === 'comm' || (tools && state.tab !== 'ranks');
     rb.title = rb.disabled ? (repOther ? 'Saved reports keep the range they were made with' : 'This page is not date based') : '';
     sb.innerHTML = `${state.site ? favicon(state.site) : icon('globe')}<span class="dd-text"><b>${esc(state.site || 'All sites')}</b></span>${icon('chev')}`;
