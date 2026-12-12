@@ -4,7 +4,7 @@
  * Every number shown here is read from those documents — nothing is sampled or made up. */
 (() => {
   'use strict';
-  const { $, store, num, compact, dur, durAxis, esc, div, iso, addDays, istToday, fmtDate, rangeText, eachDay, kpiChart, columns, sparkline, deltaHtml, table, barList, favicon, icon, pageHead, loading, paint, el } = CL;
+  const { $, $$, store, num, compact, dur, durAxis, esc, div, iso, parseIso, addDays, istToday, fmtDate, rangeText, eachDay, kpiChart, columns, sparkline, deltaHtml, table, barList, favicon, icon, pageHead, loading, paint, el } = CL;
   const hideBots = () => store.get('cl_own_hide_bots') !== '0';
   const isBotSpike = (t) => !!(t && (t.u || 0) >= 10 && div(t.sec || 0, t.u) <= 5 && ((t.c || 0) <= 1 || div(t.c || 0, t.u) < 0.02));
   const ADMIN = window.ADMIN_CONFIG || {};
@@ -363,6 +363,265 @@
     }
   }
 
+  const DAILY_KEY = 'cl_own_daily_range';
+  function dailyHref(host, date = '') {
+    const p = new URLSearchParams();
+    if (host) p.set('site', host);
+    if (date) p.set('date', date);
+    const qs = p.toString();
+    return `#/daily${qs ? '?' + qs : ''}`;
+  }
+  function dailyRangeBounds() {
+    const today = iso(istToday()), min = SINCE || iso(addDays(istToday(), -27));
+    let s = {};
+    try { s = JSON.parse(store.get(DAILY_KEY) || '{}') || {}; } catch {}
+    let from = /^\d{4}-\d{2}-\d{2}$/.test(s.from || '') ? s.from : min;
+    let to = /^\d{4}-\d{2}-\d{2}$/.test(s.to || '') ? s.to : today;
+    const preset = s.preset || 'since';
+    if (preset === 'since') { from = min; to = today; }
+    else if (preset === '7') { to = today; from = iso(addDays(istToday(), -6)); }
+    else if (preset === '28') { to = today; from = iso(addDays(istToday(), -27)); }
+    else if (preset === 'month') { to = today; from = today.slice(0, 8) + '01'; }
+    if (to > today) to = today;
+    if (min && from < min) from = min;
+    if (to < from) to = from;
+    if (from > to) from = to;
+    return { from, to, preset, min, today };
+  }
+  async function viewDailyDetail(alive, host, day) {
+    const onlySite = host ? siteOf(host) : '';
+    const today = iso(istToday()), min = SINCE || '2026-01-01';
+    const dt = parseIso(day);
+    const prevDay = iso(addDays(dt, -1)), nextDay = iso(addDays(dt, 1));
+    const sites = await load({ start: day, end: day, prevStart: prevDay }, onlySite);
+    if (!alive()) return;
+    const c = sumT(sites, 'cur'), p = sumT(sites, 'prev');
+    const activeSites = sites.filter((s) => s.cur.v || s.cur.u || s.cur.sec || s.cur.c).sort((a, b) => b.cur.v - a.cur.v || b.cur.u - a.cur.u);
+    const pages = pageRows(sites);
+    const prevLabel = prevDay >= min ? fmtDate(prevDay) : '';
+    const dHtml = (a, b, opts = {}) => (prevDay < min ? '<span class="delta">first tracked day</span>' : deltaHtml(a, b, opts));
+    const fullDate = dt.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    const navBtns = `<div class="daily-nav">
+      ${prevDay >= min ? `<a class="btn sm" href="${dailyHref(host, prevDay)}" title="${esc(prevLabel)}">◀ Prev</a>` : `<span class="btn sm" aria-disabled="true" style="opacity:.4;pointer-events:none">◀ Prev</span>`}
+      ${nextDay <= today ? `<a class="btn sm" href="${dailyHref(host, nextDay)}" title="${esc(fmtDate(nextDay))}">Next ▶</a>` : `<span class="btn sm" aria-disabled="true" style="opacity:.4;pointer-events:none">Next ▶</span>`}
+      ${day === today ? liveChip(onlySite ? liveNow().filter((x) => x.site === onlySite).length : liveNow().length, onlySite) : ''}
+    </div>`;
+    const sub = host
+      ? `${esc(host)} · ${num(pages.length)} page${pages.length === 1 ? '' : 's'} viewed`
+      : `${num(activeSites.length)} of ${num(sites.length)} sites active · ${num(pages.length)} pages viewed`;
+
+    delete app.dataset.filled;
+    paint(`<a class="crumb" href="${dailyHref(host)}">← All days</a>`
+      + pageHead(EYEBROW + ' · Daily report', fullDate, sub, navBtns));
+    window.scrollTo({ top: 0 });
+    const notice = botNoticeBar(sites);
+    if (notice) app.append(notice);
+
+    if (!(c.v || c.u || c.sec)) {
+      app.insertAdjacentHTML('beforeend', `<section class="card setup-card"><div class="card-head"><h2>No visits recorded on ${esc(fmtDate(day))}</h2></div>
+        <p class="note">No tracked human visits landed on this date${host ? ` for ${esc(host)}` : ''}. Try another date or click <b>Show raw</b> if crawler spikes were filtered.</p></section>`);
+      return;
+    }
+
+    const tile = (label, value, subHtml = '') => `<div class="stat"><span class="stat-label">${label}</span><span class="stat-value">${value}</span><span class="stat-sub">${subHtml}</span></div>`;
+    app.insertAdjacentHTML('beforeend', `<div class="stat-grid daily-kpis">
+      ${tile('Page views', num(c.v), dHtml(c.v, p.v))}
+      ${tile('Visitors', num(c.u), dHtml(c.u, p.u))}
+      ${tile('New visitors', num(c.n), `${Math.round(div(c.n, c.u) * 100)}% of visitors · ${dHtml(c.n, p.n)}`)}
+      ${tile('Visits', num(c.s), `${div(c.v, c.s).toFixed(1)} views / visit · ${dHtml(c.s, p.s)}`)}
+      ${tile('Time spent', dur(c.sec), `${dur(div(c.sec, c.u))} / visitor · ${dHtml(c.sec, p.sec)}`)}
+      ${tile('Clicks', num(c.c), `${div(c.c, c.v).toFixed(2)} / view · ${dHtml(c.c, p.c)}`)}
+    </div>`);
+
+    if (!host) {
+      const siteCard = el('section', 'card', `<div class="card-head"><h2>Sites on ${esc(fmtDate(day))}</h2><span class="note">Click a site to filter the daily report to it</span></div><div class="tbl"></div>`);
+      app.append(siteCard);
+      const siteRows = activeSites.map((s) => ({
+        host: s.host,
+        v: s.cur.v,
+        u: s.cur.u,
+        n: s.cur.n,
+        s: s.cur.s,
+        sec: s.cur.sec,
+        avg: div(s.cur.sec, s.cur.u),
+        c: s.cur.c,
+        share: div(s.cur.v, c.v),
+      }));
+      table($('.tbl', siteCard), [
+        { key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}<a href="${dailyHref(r.host, day)}">${esc(r.host)}</a></span>` },
+        { key: 'v', label: 'Views', num: true, fmt: num, bar: true },
+        { key: 'share', label: 'Share', num: true, fmt: (v) => (v * 100).toFixed(1) + '%' },
+        { key: 'u', label: 'Visitors', num: true, fmt: num },
+        { key: 'n', label: 'New', num: true, fmt: num },
+        { key: 's', label: 'Visits', num: true, fmt: num },
+        { key: 'sec', label: 'Total time', num: true, fmt: dur },
+        { key: 'avg', label: 'Avg / visitor', num: true, fmt: dur },
+        { key: 'c', label: 'Clicks', num: true, fmt: num },
+      ], siteRows, { sort: 'v', search: 'Filter sites', pageSize: 30 });
+    }
+
+    const g1 = el('div', 'grid2');
+    g1.append(hoursCard(sites, `Hourly views (IST) · ${fmtDate(day)}`));
+    g1.insertAdjacentHTML('beforeend', barList('Where visitors came from · visits', top(sumG(sites, 'r'), 12), num, { total: c.s }));
+    app.append(g1);
+
+    const pagesCard = el('section', 'card', `<div class="card-head"><h2>Pages viewed on ${esc(fmtDate(day))}</h2><span class="note">${num(pages.length)} pages</span></div><div class="tbl"></div>`);
+    app.append(pagesCard);
+    table($('.tbl', pagesCard), pageCols(!host), pages, { sort: 'views', search: host ? 'Search path or title' : 'Search site, path or title', pageSize: 25 });
+
+    const enItems = top(sumG(sites, 'en'), 12, (k) => {
+      const s = dec(k), i = s.indexOf(' :: ');
+      const src = i >= 0 ? s.slice(0, i) : '', path = i >= 0 ? s.slice(i + 4) : s;
+      return { name: s, html: `${esc(path)}<span class="note">from ${esc(src)}</span>` };
+    });
+    app.insertAdjacentHTML('beforeend', `<div class="grid2">${barList('Top entry pages · visits', enItems, num, { total: c.s })}${barList('Most clicked · ' + fmtDate(day), clickItems(sumG(sites, 'clk'), 12), num, { noPct: true })}</div>`);
+
+    const fqMap = sumG(sites, 'fq');
+    const fqOrder = ['1', '2-3', '4-7', '8-14', '15-30', '31+'];
+    const fqLabels = { '1': 'First day', '2-3': '2–3 days', '4-7': '4–7 days', '8-14': '8–14 days', '15-30': '15–30 days', '31+': '31+ days' };
+    const fqItems = fqOrder.filter((k) => fqMap[k]).map((k) => ({ name: fqLabels[k] || k, value: fqMap[k] }));
+    app.insertAdjacentHTML('beforeend', `<div class="grid2">${barList('Devices · visitors', top(sumG(sites, 'dev')))}${barList('Browsers · visitors', top(sumG(sites, 'br')))}${barList('Regions (time zone) · visitors', top(sumG(sites, 'tz'), 12, (k) => ({ name: tzName(k) })))}${barList('Returning visitors (loyalty)', fqItems)}</div>`);
+
+    const qItems = top(sumG(sites, 'q'), 12);
+    const sqItems = top(sumG(sites, 'sq'), 12, (k) => {
+      const s = dec(k), i = s.indexOf(' :: ');
+      return { name: s, html: `${esc(i >= 0 ? s.slice(i + 4) : s)}${i >= 0 ? `<span class="note">from ${esc(s.slice(0, i))}</span>` : ''}` };
+    });
+    if (qItems.length || sqItems.length) {
+      app.insertAdjacentHTML('beforeend', `<div class="grid2">${barList('On-site searches', qItems, num, { noPct: true })}${barList('Search terms from referrers', sqItems, num, { noPct: true })}</div>`);
+    }
+  }
+
+  async function viewDaily(alive, host, params) {
+    const pick = params && params.get('date');
+    if (pick && /^\d{4}-\d{2}-\d{2}$/.test(pick)) {
+      return viewDailyDetail(alive, host, pick);
+    }
+    const F = dailyRangeBounds();
+    const onlySite = host ? siteOf(host) : '';
+    const sites = await load({ start: F.from, end: F.to, prevStart: F.from }, onlySite);
+    if (!alive()) return;
+
+    const rows = [];
+    eachDay(F.from, F.to, (day, dt) => {
+      const t = T0();
+      let activeSites = 0, topHost = '', topViews = 0;
+      for (const s of sites) {
+        const d = s.daily[day];
+        if (!d) continue;
+        addT(t, d);
+        if (d.v || d.u || d.sec) {
+          activeSites++;
+          if (d.v > topViews || (!topHost && d.u)) { topViews = d.v; topHost = s.host; }
+        }
+      }
+      rows.push({
+        date: day,
+        dateLabel: fmtDate(day),
+        weekday: dt.toLocaleDateString('en-IN', { weekday: 'short' }),
+        short: dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }),
+        ...t,
+        avg: div(t.sec, t.u),
+        activeSites,
+        topHost,
+        topViews,
+      });
+    });
+
+    const tot = rows.reduce((a, r) => ({ v: a.v + r.v, u: a.u + r.u, n: a.n + r.n, s: a.s + r.s, sec: a.sec + r.sec, c: a.c + r.c }), T0());
+    const activeDays = rows.filter((r) => r.v || r.u || r.sec).length;
+    const chip = (v, label) => `<button type="button" class="chip" data-p="${v}" aria-pressed="${F.preset === v}">${label}</button>`;
+    const tile = (label, value, sub = '') => `<div class="stat"><span class="stat-label">${label}</span><span class="stat-value">${value}</span><span class="stat-sub">${sub}</span></div>`;
+
+    paint(pageHead(EYEBROW, host ? `Daily report · ${esc(host)}` : 'Daily report · All sites',
+      `${esc(fmtDate(F.from))} – ${esc(fmtDate(F.to))} · ${num(rows.length)} days (${num(activeDays)} with traffic) · click any date for full breakdown`,
+      host ? `<a class="btn sm" href="${dailyHref(null)}">All sites</a>` : '')
+      + `<form class="rev-filter" novalidate>
+          <label>From<input type="date" name="from" min="${esc(F.min)}" max="${esc(F.today)}" value="${esc(F.from)}"></label>
+          <label>To<input type="date" name="to" min="${esc(F.min)}" max="${esc(F.today)}" value="${esc(F.to)}"></label>
+          <div class="chips">${chip('since', 'Since ' + esc(fmtDate(F.min)))}${chip('28', 'Last 28 days')}${chip('7', 'Last 7 days')}${chip('month', 'This month')}</div>
+          <button class="btn" type="button" data-act="csv">${icon('download')}CSV</button>
+        </form>`);
+
+    const notice = botNoticeBar(sites);
+    if (notice) app.append(notice);
+
+    app.insertAdjacentHTML('beforeend', `<div class="stat-grid">
+      ${tile('Total page views', num(tot.v), `${num(div(tot.v, activeDays || 1))} / active day avg`)}
+      ${tile('Visitors (daily sum)', num(tot.u), `${num(tot.n)} new (${Math.round(div(tot.n, tot.u) * 100)}%)`)}
+      ${tile('Visits', num(tot.s), `${div(tot.v, tot.s).toFixed(1)} views / visit`)}
+      ${tile('Time & clicks', dur(tot.sec), `${dur(div(tot.sec, tot.u))} / visitor · ${num(tot.c)} clicks`)}
+    </div>`);
+
+    const pts = rows.map((r) => ({
+      iso: r.date,
+      label: `${r.weekday}, ${r.dateLabel}`,
+      short: r.short,
+      u: r.u, n: r.n, s: r.s, v: r.v, sec: r.sec, avg: r.avg, c: r.c,
+    }));
+    app.append(kpiChart({
+      storeKey: 'cl_own_daily_metric',
+      unit: 'day',
+      pts,
+      summary: (x) => `${num(x.v)} views · ${num(x.u)} visitors · ${num(x.s)} visits · ${dur(x.sec)}`,
+      metrics: [
+        { k: 'v', label: 'Page views', value: num(tot.v), fmt: num, axis: compact },
+        { k: 'u', label: 'Visitors', value: num(tot.u), fmt: num, axis: compact },
+        { k: 'n', label: 'New visitors', value: num(tot.n), fmt: num, axis: compact },
+        { k: 's', label: 'Visits', value: num(tot.s), fmt: num, axis: compact },
+        { k: 'sec', label: 'Time spent', value: dur(tot.sec), fmt: dur, axis: durAxis },
+        { k: 'avg', label: 'Avg time / visitor', value: dur(div(tot.sec, tot.u)), fmt: dur, axis: durAxis },
+        { k: 'c', label: 'Clicks', value: num(tot.c), fmt: num, axis: compact },
+      ],
+    }));
+
+    const tblCard = el('section', 'card', `<div class="card-head"><h2>Day-by-day breakdown</h2><span class="note">Click any date row to open its full hourly, site &amp; page breakdown</span></div><div class="tbl daily-tbl"></div>`);
+    app.append(tblCard);
+
+    const cols = [
+      { key: 'date', label: 'Date', html: (r) => `<a class="daily-date-link" href="${dailyHref(host, r.date)}"><b>${esc(r.dateLabel)}</b> <span class="muted">${esc(r.weekday)}</span></a>` },
+      { key: 'v', label: 'Views', num: true, fmt: num, bar: true },
+      { key: 'u', label: 'Visitors', num: true, fmt: num, bar: true },
+      { key: 'n', label: 'New', num: true, fmt: num },
+      { key: 's', label: 'Visits', num: true, fmt: num },
+      ...(!host ? [{ key: 'activeSites', label: 'Sites', num: true, fmt: (v) => `${v}/${sites.length}` }, { key: 'topHost', label: 'Top site', html: (r) => (r.topHost ? `<span class="site-cell">${favicon(r.topHost)}<span>${esc(r.topHost)}</span> <span class="muted">(${num(r.topViews)})</span></span>` : '<span class="muted">–</span>') }] : []),
+      { key: 'sec', label: 'Time', num: true, fmt: dur },
+      { key: 'avg', label: 'Avg / visitor', num: true, fmt: dur },
+      { key: 'c', label: 'Clicks', num: true, fmt: num },
+      { key: 'act', label: '', html: (r) => `<a class="btn sm" href="${dailyHref(host, r.date)}">Details →</a>` },
+    ];
+    table($('.daily-tbl', tblCard), cols, rows, { sort: 'date', search: host ? 'Filter date' : 'Filter date or top site', pageSize: 60 });
+
+    $('.daily-tbl', tblCard).addEventListener('click', (e) => {
+      const tr = e.target.closest('tbody tr');
+      if (!tr || e.target.closest('a, button')) return;
+      const a = tr.querySelector('a.daily-date-link');
+      if (a) location.hash = a.getAttribute('href');
+    });
+
+    const form = $('.rev-filter', app);
+    const reload = (s) => { store.set(DAILY_KEY, JSON.stringify(s)); loading('Loading daily report…'); viewDaily(alive, host, null).catch((e) => { if (alive()) paint(`<div class="error">${icon('alert')}<div>${esc(e.message)}</div></div>`, false); }); };
+    form.addEventListener('change', (e) => {
+      if (e.target.type !== 'date') return;
+      let f = form.from.value || F.min, t = form.to.value || F.today;
+      if (f > t) [f, t] = [t, f];
+      reload({ preset: 'custom', from: f, to: t });
+    });
+    $$('.chip[data-p]', form).forEach((c) => c.addEventListener('click', () => reload({ preset: c.dataset.p })));
+    $('[data-act=csv]', form).addEventListener('click', () => {
+      const head = ['Date', 'Weekday', 'Views', 'Visitors', 'New visitors', 'Visits', ...(host ? [] : ['Active sites', 'Top site']), 'Time (sec)', 'Avg time / visitor (sec)', 'Clicks'].join(',');
+      const sorted = rows.slice().sort((a, b) => b.date.localeCompare(a.date));
+      const csvRows = sorted.map((r) => [r.date, r.weekday, r.v, r.u, r.n, r.s, ...(host ? [] : [r.activeSites, r.topHost]), r.sec, Math.round(r.avg), r.c].join(','));
+      const totRow = ['Total', '', tot.v, tot.u, tot.n, tot.s, ...(host ? [] : ['', '']), tot.sec, Math.round(div(tot.sec, tot.u)), tot.c].join(',');
+      const csv = [head, ...csvRows, totRow].join('\n');
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
+      a.download = `codelove-daily-analytics_${host || 'all-sites'}_${F.from}_${F.to}.csv`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    });
+  }
+
   async function viewPages(R, alive, host) {
     const sites = host ? await load(R, siteOf(host)) : await load(R);
     if (!alive()) return;
@@ -449,7 +708,7 @@
     };
   }
 
-  async function route({ R, alive, site, tab }) {
+  async function route({ R, alive, site, tab, params }) {
     init();
     if (!db) { paint(`<div class="error">${icon('alert')}<div>Firebase config missing in config.js.</div></div>`, false); return; }
     if (!authReady) { loading(); await new Promise((r) => onAuthChange.push(r)); if (!alive()) return; }
@@ -457,7 +716,8 @@
     if (OWNER && user.email !== OWNER) return viewSignIn(`${user.email} is not allowed. Sign out (top right) and use ${OWNER}.`);
     loading('Loading analytics…');
     try {
-      if (tab === 'pages') await viewPages(R, alive, site);
+      if (tab === 'daily') await viewDaily(alive, site, params);
+      else if (tab === 'pages') await viewPages(R, alive, site);
       else if (tab === 'live') await viewLive(alive, site);
       else if (tab === 'tracker') await viewTracker(alive);
       else if (site) await viewSite(R, alive, site);
