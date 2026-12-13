@@ -350,17 +350,63 @@
   // ---------- index status: URL Inspection API (on demand) + Sitemaps API ----------
   // Google allows ~2,000 inspections a day and 600 a minute per property, so nothing is inspected
   // automatically: the owner presses Check (a batch, 3 at a time) and results are kept in localStorage.
-  const DAY_QUOTA = 2000, BATCH_SIZES = [10, 25, 50, 100, 200, 500], WORKERS = 3;
-  const IDX_KEY = 'cl_gsc_idx', QUOTA_KEY = 'cl_gsc_quota';
+  const DAY_QUOTA = 2000, MANUAL_DAY_LIMIT = 10, BATCH_SIZES = [10, 25, 50, 100, 200, 500], WORKERS = 3;
+  const IDX_KEY = 'cl_gsc_idx', REQ_KEY = 'cl_gsc_idx_req', QUOTA_KEY = 'cl_gsc_quota';
   const INDEXNOW_KEY = CFG.indexNowKey || '';
   const readJson = (k) => { try { return JSON.parse(store.get(k) || '{}') || {}; } catch { return {}; } };
   const idx = readJson(IDX_KEY); // url -> trimmed inspection result + at (ms)
+  const reqMap = readJson(REQ_KEY); // url -> { at, day, host }
   function saveIdx() {
     try { localStorage.setItem(IDX_KEY, JSON.stringify(idx)); } catch {
       // storage full: forget the oldest half and try once more
       Object.entries(idx).sort((a, b) => a[1].at - b[1].at).slice(0, Math.ceil(Object.keys(idx).length / 2)).forEach(([u]) => delete idx[u]);
       store.set(IDX_KEY, JSON.stringify(idx));
     }
+  }
+  const saveReq = () => store.set(REQ_KEY, JSON.stringify(reqMap));
+  function markReq(url, host) {
+    const u = normUrl(url);
+    reqMap[u] = { at: Date.now(), day: iso(istToday()), host: host || hostOfUrl(u) };
+    saveReq();
+    return reqMap[u];
+  }
+  function unmarkReq(url) {
+    delete reqMap[normUrl(url)];
+    saveReq();
+  }
+  function reqTodayCount(host = null) {
+    const today = iso(istToday());
+    let n = 0;
+    for (const v of Object.values(reqMap)) {
+      if (v && v.day === today && (!host || v.host === host)) n++;
+    }
+    return n;
+  }
+  async function copyText(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      try { await navigator.clipboard.writeText(text); return true; } catch { /* fallback below */ }
+    }
+    const ta = document.createElement('textarea');
+    ta.value = text;
+    ta.style.cssText = 'position:fixed;left:-9999px;top:0;opacity:0';
+    document.body.appendChild(ta);
+    ta.select();
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
+    ta.remove();
+    return ok;
+  }
+  function flashBtn(btn, html, cls = 'copied', ms = 1600) {
+    if (!btn) return;
+    const prev = btn.dataset.origHtml || btn.innerHTML;
+    btn.dataset.origHtml = prev;
+    btn.classList.add(cls);
+    btn.innerHTML = html;
+    clearTimeout(btn._flashT);
+    btn._flashT = setTimeout(() => {
+      btn.classList.remove(cls);
+      btn.innerHTML = prev;
+    }, ms);
   }
   // Inspections used today per property (counted here; Google's own counter resets at midnight Pacific time).
   const quotaUsed = (prop) => { const q = readJson(QUOTA_KEY); return q.day === iso(istToday()) ? q[prop] || 0 : 0; };
@@ -431,19 +477,20 @@
     INVALID_URL: ['Invalid URL', 'Google says the URL is invalid. Fix the URL in the sitemap and links.'],
   };
   function advise(r, sitemapOk) {
-    const a = [], x = idx[r.url], add = (k, s, t) => a.push({ k, s, t });
+    const a = [], x = idx[r.url], req = reqMap[r.url], add = (k, s, t) => a.push({ k, s, t });
     if (!x) {
-      if (r.impr) add('info', 'Probably indexed: check', 'It already shows up in Google searches, so it is very likely indexed. Press Check to confirm.');
-      else add('info', 'Not checked yet', 'Press Check to ask Google whether this page is indexed.');
+      if (r.inSearch) add('info', 'Showing in Google Search', 'Already appearing in Search results. Press Check for full Inspection API details.');
+      else if (req) add('info', `Requested ${req.day === iso(istToday()) ? 'today' : ago(req.at)}`, 'Waiting for Googlebot to crawl and index. Re-check after 24–48 hours.');
+      else add('info', 'Not checked yet', 'Copy URL & submit in Search Console, or press Check to inspect current Google index status.');
     } else {
       const cov = x.cov.toLowerCase(), canonMismatch = x.gc && x.uc && x.gc !== x.uc;
       if (FETCH_ADVICE[x.fetch]) add('fix', ...FETCH_ADVICE[x.fetch]);
       if (x.robots === 'DISALLOWED' && x.fetch !== 'BLOCKED_ROBOTS_TXT') add('fix', ...FETCH_ADVICE.BLOCKED_ROBOTS_TXT);
       if (x.state === 'BLOCKED_BY_META_TAG' || x.state === 'BLOCKED_BY_HTTP_HEADER' || cov.includes('noindex')) add('fix', 'Remove noindex', `The page says "noindex" (${x.state === 'BLOCKED_BY_HTTP_HEADER' ? 'X-Robots-Tag header' : 'robots meta tag'}). Remove it if the page should be in Google.`);
       if (canonMismatch) add('fix', 'Fix the canonical', `Google chose ${x.gc} as the main URL, but the page's canonical says ${x.uc}. Make the canonical tag, internal links and sitemap all use one URL, and make this page clearly different from the one Google picked.`);
-      if (cov.includes('discovered')) add('fix', 'Get it crawled: links + sitemap', 'Discovered – currently not indexed: Google knows the URL but has not crawled it yet. Link to it from pages that are already indexed (home, network footer, related pages), keep it in sitemap.xml and resubmit the sitemap, ping IndexNow, then press "Request indexing" in Search Console.');
+      if (cov.includes('discovered')) add('fix', 'Get it crawled: links + sitemap', 'Discovered – currently not indexed: Google knows the URL but has not crawled it yet. Link to it from pages that are already indexed (home, network footer, related pages), keep it in sitemap.xml and resubmit the sitemap, ping IndexNow, then Copy URL and click "Request indexing" in Search Console.');
       else if (cov.includes('crawled')) add('fix', 'Make the content unique', 'Crawled – currently not indexed: Google read the page and chose not to index it (thin or duplicate content). Add unique, useful text that answers the search, give it its own title and meta description, link to it from related indexed pages, then request indexing.');
-      else if (cov.includes('unknown')) add('fix', 'Google has never seen it', 'URL is unknown to Google: add it to sitemap.xml, link to it from an indexed page, resubmit the sitemap, then request indexing.');
+      else if (cov.includes('unknown')) add('fix', 'Google has never seen it', 'URL is unknown to Google: add it to sitemap.xml, link to it from an indexed page, resubmit the sitemap, then Copy URL & request indexing.');
       else if (cov.includes('duplicate') && !canonMismatch) add('fix', 'Duplicate: make it distinct', `${x.cov}. Make the page clearly different, or point its canonical at the main version.`);
       else if (cov.includes('redirect')) add('info', 'Redirects', 'This URL redirects. Use the final URL in the sitemap and internal links.');
       else if (cov.includes('alternate page')) add('info', 'Fine: canonical is indexed', 'Alternate page with proper canonical tag: Google indexes the canonical version instead. Nothing to do.');
@@ -464,20 +511,79 @@
   const statusOf = (url) => (!idx[url] ? 'unk' : idx[url].v === 'PASS' ? 'yes' : 'no');
   const statusPill = (st) => `<span class="gp ${STATUS[st][1]}">${STATUS[st][0]}</span>`;
 
+  // 4-stage lifecycle used across the Indexing UI:
+  //   not_indexed (needs fix/submit) -> not_checked (untouched) -> requested (waiting Googlebot) -> indexed (live in Google)
+  const STAGE = {
+    not_indexed: ['Not indexed', 'none', 0],
+    not_checked: ['Not checked', 'deep', 1],
+    requested: ['Requested', 'req', 2],
+    indexed: ['Indexed', 'p1', 3],
+  };
+  function stageOf(r) {
+    const x = idx[r.url], req = reqMap[r.url];
+    if (x && x.v === 'PASS') return { stage: 'indexed', note: req ? `Requested ${ago(req.at)} → Indexed` : 'API verified', sort: 3 };
+    if (r.inSearch && (!x || x.v === 'PASS')) return { stage: 'indexed', note: req ? `Requested ${ago(req.at)} → In Search` : 'Showing in Search', sort: 3 };
+    if (req) {
+      const crawlMs = x && x.crawl ? Date.parse(x.crawl) : 0;
+      if (x && x.v !== 'PASS' && crawlMs && crawlMs > req.at) {
+        return { stage: 'not_indexed', note: `Re-crawled ${ago(crawlMs)} after request — still not indexed`, sort: 0 };
+      }
+      return { stage: 'requested', note: req.day === iso(istToday()) ? 'Requested today' : `Requested ${ago(req.at)}`, sort: 2 };
+    }
+    if (x && x.v !== 'PASS') return { stage: 'not_indexed', note: x.cov || 'Not indexed', sort: 0 };
+    return { stage: 'not_checked', note: 'Not checked or requested yet', sort: 1 };
+  }
+  const stagePill = (stage) => `<span class="gp ${STAGE[stage][1]}">${STAGE[stage][0]}</span>`;
+  function renderCoverageBar(counts, mini = false) {
+    const total = Math.max(1, counts.indexed + counts.requested + counts.notIndexed + counts.notChecked);
+    const w = (n) => (n > 0 ? Math.max(mini ? 4 : 1.5, (n / total) * 100).toFixed(2) : 0);
+    const segs = [
+      ['yes', counts.indexed, 'Indexed'],
+      ['req', counts.requested, 'Requested'],
+      ['no', counts.notIndexed, 'Not indexed'],
+      ['unk', counts.notChecked, 'Not checked'],
+    ].filter(([, n]) => n > 0).map(([c, n, lbl]) => `<span class="idx-seg ${c}" style="width:${w(n)}%" title="${lbl}: ${num(n)} (${pct(n / total)})"></span>`).join('');
+    if (mini) return `<div class="idx-mini-wrap"><div class="idx-mini-bar">${segs || '<span class="idx-seg unk" style="width:100%"></span>'}</div><span class="note">${pct(div(counts.indexed, total))}</span></div>`;
+    return `<div class="idx-bar-wrap">
+      <div class="idx-stackbar">${segs || '<span class="idx-seg unk" style="width:100%"></span>'}</div>
+      <div class="idx-legend">
+        <span class="idx-leg"><i class="yes"></i><b>${num(counts.indexed)}</b> Indexed (${pct(div(counts.indexed, total))})</span>
+        <span class="idx-leg"><i class="req"></i><b>${num(counts.requested)}</b> Requested (${pct(div(counts.requested, total))})</span>
+        <span class="idx-leg"><i class="no"></i><b>${num(counts.notIndexed)}</b> Not indexed (${pct(div(counts.notIndexed, total))})</span>
+        <span class="idx-leg"><i class="unk"></i><b>${num(counts.notChecked)}</b> Not checked (${pct(div(counts.notChecked, total))})</span>
+      </div>
+    </div>`;
+  }
+
   function indexDetail(r, prop) {
-    const x = idx[r.url];
+    const x = idx[r.url], req = reqMap[r.url];
     const facts = x ? [
       ['Google says', x.cov || x.v], ['Verdict', x.v], ['Indexing allowed', x.state], ['robots.txt', x.robots], ['Page fetch', x.fetch],
       ['Last crawl', x.crawl ? `${fmtDay(x.crawl)}${x.as ? ` · ${x.as === 'MOBILE' ? 'smartphone' : x.as.toLowerCase()} crawler` : ''}` : 'never'],
       ['Google canonical', x.gc || '–'], ['Your canonical', x.uc || '–'], ['Sitemaps Google saw it in', num(x.sm)], ['Pages linking to it (Google knows)', num(x.refs)],
-      ['Mobile usability', x.mob ? x.mob + (x.mobIssues.length ? ': ' + x.mobIssues.join(', ') : '') : 'not reported'], ['Checked', `${fmtDay(x.at)} (${ago(x.at)})`],
-    ] : [];
+      ['Mobile usability', x.mob ? x.mob + (x.mobIssues.length ? ': ' + x.mobIssues.join(', ') : '') : 'not reported'],
+      ['Manual request status', req ? `${r.stage === 'indexed' ? 'Indexed ✓ · was requested' : 'Requested'} ${ago(req.at)} (${fmtDay(req.at)})` : 'Not requested yet'],
+      ['Checked via API', `${fmtDay(x.at)} (${ago(x.at)})`],
+    ] : [
+      ['Index status', STAGE[r.stage]?.[0] || 'Not checked'],
+      ['Manual request status', req ? `Requested ${ago(req.at)} (${fmtDay(req.at)})` : 'Not requested yet'],
+    ];
     const kw = (r.kws || []).slice(0, 8);
     return `<div class="idx-detail">
-      ${x ? `<dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v || '–')}</dd></div>`).join('')}</dl>` : '<p class="note" style="margin:0 0 10px">Not checked with Google yet.</p>'}
+      <div class="idx-url-copybox">
+        <code>${esc(r.url)}</code>
+        <button type="button" class="btn xs copy-url" data-u="${esc(r.url)}">${icon('copy')}Copy URL</button>
+        <button type="button" class="btn xs primary-soft sub-gsc" data-u="${esc(r.url)}" data-prop="${esc(prop.url)}">${icon('ext')}Copy &amp; Submit in GSC</button>
+        <button type="button" class="btn xs req-btn${req ? ' req-on' : ''}" data-u="${esc(r.url)}">${req ? `${icon('check')}Requested` : 'Mark Requested'}</button>
+      </div>
+      <dl class="facts">${facts.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v || '–')}</dd></div>`).join('')}</dl>
       <div class="sub-h">What to do</div>
       <ul class="advice">${r.adv.map((d) => `<li class="k-${d.k}"><b>${esc(d.s)}</b> ${esc(d.t)}</li>`).join('')}</ul>
-      <div class="idx-links"><a class="btn sm" href="${inspectLink(prop, r.url)}" target="_blank" rel="noopener">${icon('ext')}Request indexing in Search Console</a>${x && x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Full inspection report</a>` : ''}<a href="${esc(r.url)}" target="_blank" rel="noopener">Open the page</a></div>
+      <div class="idx-links">
+        <a class="btn sm" href="${inspectLink(prop, r.url)}" target="_blank" rel="noopener">${icon('ext')}Open Search Console Inspect</a>
+        ${x && x.link ? `<a href="${esc(x.link)}" target="_blank" rel="noopener">Full inspection report</a>` : ''}
+        <a href="${esc(r.url)}" target="_blank" rel="noopener">Open live page</a>
+      </div>
       ${kw.length ? `<div class="sub-h">Searches it shows up for</div><div class="rs-tbl"><table class="mini"><thead><tr><th>Keyword</th><th class="num">Impressions</th><th class="num">Clicks</th><th class="num">Google page</th></tr></thead><tbody>${kw.map((k) => `<tr><td class="kw">${kwCell(k.query)}</td><td class="num">${num(k.impr)}</td><td class="num">${num(k.clicks)}</td><td class="num">${gpage(k.rank)}</td></tr>`).join('')}</tbody></table></div>` : ''}
     </div>`;
   }
@@ -486,6 +592,7 @@
     const host = s.host;
     const [maps, pg] = await Promise.all([listSitemaps(s).catch(() => []), pages(s, R).catch(() => [])]);
     const sm = await sitemapUrls(host, Array.isArray(maps) ? maps.map((m) => m.path) : []).catch(() => ({ urls: [], errors: [], files: 0 }));
+    const pgByUrl = new Map(pg.map((p) => [normUrl(p.url), p]));
     const allUrls = new Set();
     sm.urls.forEach((u) => allUrls.add(normUrl(u)));
     pg.forEach((p) => allUrls.add(normUrl(p.url)));
@@ -494,15 +601,35 @@
     const searchSet = new Set(pg.map((p) => normUrl(p.url)));
     const inspMine = Object.entries(idx).filter(([u]) => hostOfUrl(u) === host);
     const inspYes = inspMine.filter(([, v]) => v.v === 'PASS').length;
-    const inspNo = inspMine.filter(([, v]) => v.v !== 'PASS').length;
     const activeSet = new Set([...searchSet]);
     inspMine.forEach(([u, v]) => { if (v.v === 'PASS') activeSet.add(u); });
+
+    let requested = 0, notIndexed = 0;
+    const pendingPool = [];
+    for (const u of allUrls) {
+      const stg = stageOf({ url: u, inSearch: searchSet.has(u) });
+      if (stg.stage === 'requested') requested++;
+      else if (stg.stage === 'not_indexed') {
+        notIndexed++;
+        pendingPool.push({ url: u, host, prop: s.prop.url, stage: 'not_indexed', impr: pgByUrl.get(u)?.impr || 0, note: stg.note });
+      } else if (stg.stage === 'not_checked') {
+        pendingPool.push({ url: u, host, prop: s.prop.url, stage: 'not_checked', impr: pgByUrl.get(u)?.impr || 0, note: stg.note });
+      }
+    }
+    // Count requested URLs on this host that might not currently appear in allUrls
+    for (const [u, rv] of Object.entries(reqMap)) {
+      if (rv && rv.host === host && !allUrls.has(u) && !activeSet.has(u)) requested++;
+    }
+    pendingPool.sort((a, b) => (a.stage === 'not_indexed' ? 0 : 1) - (b.stage === 'not_indexed' ? 0 : 1) || b.impr - a.impr || a.url.length - b.url.length);
 
     const gscSub = Array.isArray(maps) ? maps.reduce((a, m) => a + (m.contents || []).reduce((b, c) => b + Number(c.submitted || 0), 0), 0) : 0;
     const gscInd = Array.isArray(maps) ? maps.reduce((a, m) => a + (m.contents || []).reduce((b, c) => b + Number(c.indexed || 0), 0), 0) : 0;
 
     const totalPages = Math.max(allUrls.size, gscSub);
     const indexed = Math.min(totalPages, Math.max(activeSet.size, gscInd));
+    const clampedReq = Math.min(requested, Math.max(0, totalPages - indexed));
+    const clampedNotIdx = Math.min(notIndexed, Math.max(0, totalPages - indexed - clampedReq));
+    const notChecked = Math.max(0, totalPages - indexed - clampedReq - clampedNotIdx);
     const remaining = Math.max(0, totalPages - indexed);
 
     return {
@@ -513,9 +640,12 @@
       inSearch: searchSet.size,
       checked: inspMine.length,
       inspYes,
-      notIndexed: inspNo,
+      notIndexed: clampedNotIdx,
+      requested: clampedReq,
+      notChecked,
       indexed,
       remaining,
+      pendingUrls: pendingPool.slice(0, 4),
       last: inspMine.reduce((m, [, v]) => Math.max(m, v.at), 0),
       used: quotaUsed(s.prop.url),
       clicks: pg.reduce((a, p) => a + p.clicks, 0),
@@ -524,57 +654,142 @@
   }
 
   async function indexOverview(R, alive, sites, missing) {
-    const res = await Promise.all(
+    const loadAll = () => Promise.all(
       sites.map((s) => siteSummary(s, R).then((st) => ({ host: s.host, prop: s.prop.url, ...st })).catch(() => ({
         host: s.host, prop: s.prop.url, submitted: false, sitemapsCount: 0, totalPages: 0, sitemapPages: 0,
-        inSearch: 0, checked: 0, inspYes: 0, notIndexed: 0, indexed: 0, remaining: 0, last: 0, used: quotaUsed(s.prop.url), clicks: 0, impr: 0,
-      })))
+        inSearch: 0, checked: 0, inspYes: 0, notIndexed: 0, requested: 0, notChecked: 0, indexed: 0, remaining: 0,
+        pendingUrls: [], last: 0, used: quotaUsed(s.prop.url), clicks: 0, impr: 0,
+      }))),
     );
+    let res = await loadAll();
     if (!alive()) return;
+
     const sum = (k) => res.reduce((a, r) => a + (r[k] || 0), 0);
     const subCount = res.filter((r) => r.submitted || r.impr > 0).length;
 
-    paint(pageHead(EYEBROW, 'Index & Sitemap Status', `All ${res.length} Search Console sites in one view · ${rangeText(R)}`)
-      + `<div class="banner">${icon('info')}<div>Shows <b>Total pages</b> (from each site's <code>sitemap.xml</code> + Search), <b>Indexed / Showing</b> (verified via Search impressions, GSC Sitemaps API &amp; saved checks), and <b>Remaining</b> across every site at once. Click any site to run URL Inspections.</div></div>` + missingBanner(missing));
+    paint(pageHead(EYEBROW, 'Indexing Command Center', `All ${res.length} Search Console sites · clear status of Indexed vs Requested vs Pending · ${rangeText(R)}`)
+      + `<div class="banner">${icon('info')}<div><b>Workflow:</b> Click <b>Copy &amp; Submit</b> on any pending URL below — it copies the exact URL to your clipboard, marks it <b>Requested</b>, and opens Google Search Console URL Inspection in a new tab so you can submit right away (~10 manual requests/day).</div></div>` + missingBanner(missing));
+
+    const kpiCard = el('section', 'card kc');
+    const queueCard = el('section', 'card idx-queue');
+    const card = el('section', 'card');
+    app.append(kpiCard, queueCard, card);
 
     const filters = [
       ['submitted', 'Submitted / Active', (r) => r.submitted || r.impr > 0 || r.indexed > 0],
       ['all', 'All Sites', () => true],
-      ['remaining', 'Has Remaining Pages', (r) => r.remaining > 0],
+      ['requested', 'Has Requested', (r) => r.requested > 0],
+      ['remaining', 'Needs Indexing', (r) => r.remaining > 0],
       ['unsubmitted', 'No Sitemap in GSC', (r) => !r.submitted],
     ];
     let curF = res.some((r) => r.submitted || r.impr > 0) ? 'submitted' : 'all';
 
-    const kpiCard = el('section', 'card kc', `<div class="kc-tabs" role="tablist">
-      <div class="kc-tab on"><span class="kc-label">Submitted / Active Sites</span><span class="kc-value">${num(subCount)} / ${num(res.length)}</span><span class="delta">Search Console</span></div>
-      <div class="kc-tab"><span class="kc-label">Total Sitemap Pages</span><span class="kc-value">${num(sum('totalPages'))}</span><span class="delta">Across sites</span></div>
-      <div class="kc-tab"><span class="kc-label">Indexed / Showing</span><span class="kc-value">${num(sum('indexed'))}</span><span class="delta up">${pct(div(sum('indexed'), sum('totalPages')))} indexed</span></div>
-      <div class="kc-tab"><span class="kc-label">Remaining to Index</span><span class="kc-value">${num(sum('remaining'))}</span><span class="delta ${sum('remaining') ? 'down' : 'up'}">pending Google</span></div>
-      <div class="kc-tab"><span class="kc-label">Checked via API</span><span class="kc-value">${num(sum('checked'))}</span><span class="delta">${num(sum('notIndexed'))} failed</span></div>
-    </div>`);
+    function drawKpis() {
+      const counts = {
+        indexed: sum('indexed'),
+        requested: sum('requested'),
+        notIndexed: sum('notIndexed'),
+        notChecked: sum('notChecked'),
+      };
+      const tot = sum('totalPages'), todayReq = reqTodayCount();
+      kpiCard.innerHTML = `<div class="kc-tabs" role="tablist">
+        <div class="kc-tab on"><span class="kc-label">Active / Submitted Sites</span><span class="kc-value">${num(subCount)} / ${num(res.length)}</span><span class="delta">Search Console</span></div>
+        <div class="kc-tab"><span class="kc-label">Indexed (Live in Google)</span><span class="kc-value">${num(counts.indexed)}</span><span class="delta up">${pct(div(counts.indexed, tot))} of ${num(tot)}</span></div>
+        <div class="kc-tab"><span class="kc-label">Requested (Waiting Google)</span><span class="kc-value">${num(counts.requested)}</span><span class="delta">${num(todayReq)} / ${MANUAL_DAY_LIMIT} sent today</span></div>
+        <div class="kc-tab"><span class="kc-label">Not Indexed (Needs Action)</span><span class="kc-value">${num(counts.notIndexed)}</span><span class="delta ${counts.notIndexed ? 'down' : 'up'}">${counts.notIndexed ? 'API rejected / excluded' : 'clean'}</span></div>
+        <div class="kc-tab"><span class="kc-label">Not Checked / Pending</span><span class="kc-value">${num(counts.notChecked)}</span><span class="delta">sitemap remaining</span></div>
+      </div>${renderCoverageBar(counts)}`;
+    }
 
-    const card = el('section', 'card', `<div class="card-head"><h2>All Sites Indexing &amp; Performance</h2><div class="idx-tools">${filters.map(([k, lbl]) => `<button type="button" class="btn sm idx-f${curF === k ? ' primary' : ''}" data-f="${k}">${esc(lbl)} (${num(res.filter(filters.find((x) => x[0] === k)[2]).length)})</button>`).join('')}</div></div><div class="tbl"></div>`);
-    app.append(kpiCard, card);
+    function drawQueue() {
+      const topPending = res
+        .flatMap((r) => r.pendingUrls || [])
+        .filter((u) => !reqMap[u.url])
+        .sort((a, b) => (a.stage === 'not_indexed' ? 0 : 1) - (b.stage === 'not_indexed' ? 0 : 1) || b.impr - a.impr)
+        .slice(0, 8);
+      const todayReq = reqTodayCount();
+      const meterPct = Math.min(100, Math.round((todayReq / MANUAL_DAY_LIMIT) * 100));
+      queueCard.innerHTML = `<div class="card-head">
+        <h2>Priority URLs Ready to Copy &amp; Request (${num(topPending.length)} shown)</h2>
+        <div class="idx-tools">
+          <span class="idx-q-quota">Today: <b>${num(todayReq)} / ${MANUAL_DAY_LIMIT}</b><span class="idx-q-meter"><i style="width:${meterPct}%"></i></span></span>
+          ${topPending.length ? `<button type="button" class="btn sm" id="ovCopyAll">${icon('copy')}Copy Top ${topPending.length} URLs</button>` : ''}
+        </div>
+      </div>
+      ${topPending.length ? `<div class="idx-priority-list">${topPending.map((item) => `<div class="idx-pri-row">
+        <div class="idx-pri-main">
+          ${favicon(item.host)}
+          <div class="idx-pri-text">
+            <a class="idx-pri-url" href="${esc(item.url)}" target="_blank" rel="noopener" title="${esc(item.url)}">${esc(item.url)}</a>
+            <div class="idx-pri-sub">${stagePill(item.stage)}<span>${esc(item.host)}</span>${item.impr ? `<span>· ${num(item.impr)} impr</span>` : ''}<span>· ${esc(item.note)}</span></div>
+          </div>
+        </div>
+        <div class="idx-act-grp">
+          <button type="button" class="btn xs copy-url" data-u="${esc(item.url)}">${icon('copy')}Copy URL</button>
+          <button type="button" class="btn xs primary-soft sub-gsc" data-u="${esc(item.url)}" data-host="${esc(item.host)}" data-prop="${esc(item.prop)}">${icon('ext')}Copy &amp; Submit</button>
+          <button type="button" class="btn xs req-btn" data-u="${esc(item.url)}" data-host="${esc(item.host)}">Mark Req</button>
+        </div>
+      </div>`).join('')}</div>` : '<p class="empty">No pending top URLs left — click into any site below to inspect deeper sitemap pages.</p>'}`;
+    }
 
-    const drawTbl = () => {
-      card.querySelectorAll('.idx-f').forEach((b) => b.classList.toggle('primary', b.dataset.f === curF));
+    function drawTblCard() {
+      card.innerHTML = `<div class="card-head"><h2>All 24 Sites Indexing Breakdown</h2><div class="idx-tools">${filters.map(([k, lbl, fn]) => `<button type="button" class="btn sm idx-f${curF === k ? ' primary' : ''}" data-f="${k}">${esc(lbl)} (${num(res.filter(fn).length)})</button>`).join('')}</div></div><div class="tbl"></div>`;
       const fn = filters.find((x) => x[0] === curF)[2];
       table($('.tbl', card), [
-        { key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}<span><a href="${CL.link({ src: 'gsc', tab: 'index', site: r.host })}"><b>${esc(r.host)}</b></a><span class="note block">${r.submitted ? '<span class="status on">Sitemap OK</span>' : '<span class="status warn">Not submitted</span>'} · ${esc(r.prop)}</span></span></span>` },
-        { key: 'totalPages', label: 'Total pages', num: true, fmt: num, bar: true },
-        { key: 'indexed', label: 'Indexed / Showing', num: true, html: (r) => `<b>${num(r.indexed)}</b> <span class="note">(${pct(div(r.indexed, r.totalPages))})</span>${r.checked ? `<span class="note block">API checked: ${num(r.inspYes)}/${num(r.checked)}</span>` : ''}` },
-        { key: 'remaining', label: 'Remaining', num: true, html: (r) => (r.remaining ? `<span class="gp ${r.indexed ? 'p23' : 'deep'}">${num(r.remaining)}</span>` : '<span class="gp p1">0</span>') },
-        { key: 'impr', label: 'Impressions', num: true, fmt: num },
-        { key: 'clicks', label: 'Clicks', num: true, fmt: num },
-        { key: 'act', label: 'Open', html: (r) => `<div style="display:flex;gap:6px"><a class="btn sm" href="${CL.link({ src: 'gsc', tab: 'index', site: r.host })}">Inspect</a><a class="btn sm" href="${GSC_URL}/sitemaps?resource_id=${encodeURIComponent(r.prop)}" target="_blank" rel="noopener">GSC</a></div>` },
+        { key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}<span><a href="${CL.link({ src: 'gsc', tab: 'index', site: r.host })}"><b>${esc(r.host)}</b></a><span class="note block">${r.submitted ? '<span class="status on">Sitemap OK</span>' : '<span class="status warn">No Sitemap</span>'} · ${num(r.totalPages)} pages</span></span></span>` },
+        { key: 'indexed', label: 'Coverage', num: true, html: (r) => renderCoverageBar(r, true) },
+        { key: 'inspYes', label: 'Indexed', num: true, html: (r) => `<b class="delta up">${num(r.indexed)}</b>` },
+        { key: 'requested', label: 'Requested', num: true, html: (r) => (r.requested ? `<span class="gp req">${num(r.requested)}</span>` : '<span class="muted">0</span>') },
+        { key: 'notIndexed', label: 'Not indexed', num: true, html: (r) => (r.notIndexed ? `<span class="gp none">${num(r.notIndexed)}</span>` : '<span class="muted">0</span>') },
+        { key: 'notChecked', label: 'Not checked', num: true, html: (r) => (r.notChecked ? `<span class="gp deep">${num(r.notChecked)}</span>` : '<span class="gp p1">0</span>') },
+        { key: 'impr', label: 'Impr / Clicks', num: true, html: (r) => `<span>${num(r.impr)}</span><span class="note block">${num(r.clicks)} clicks</span>` },
+        { key: 'act', label: 'Actions', html: (r) => `<div class="idx-act-grp"><a class="btn xs primary-soft" href="${CL.link({ src: 'gsc', tab: 'index', site: r.host })}">Copy / Inspect</a><a class="btn xs" href="${GSC_URL}/sitemaps?resource_id=${encodeURIComponent(r.prop)}" target="_blank" rel="noopener">GSC</a></div>` },
       ], res.filter(fn), { sort: 'totalPages', search: 'Filter site' });
-    };
+    }
+
+    async function refreshOverview() {
+      res = await loadAll();
+      if (!alive()) return;
+      drawKpis();
+      drawQueue();
+      drawTblCard();
+    }
+
+    queueCard.addEventListener('click', async (e) => {
+      const cpAll = e.target.closest('#ovCopyAll');
+      if (cpAll) {
+        const urls = [...queueCard.querySelectorAll('.idx-pri-url')].map((a) => a.getAttribute('href')).filter(Boolean);
+        if (urls.length && await copyText(urls.join('\n'))) flashBtn(cpAll, `${icon('check')}Copied ${urls.length}`);
+        return;
+      }
+      const cp = e.target.closest('.copy-url');
+      if (cp) {
+        if (await copyText(cp.dataset.u)) flashBtn(cp, `${icon('check')}Copied`);
+        return;
+      }
+      const sub = e.target.closest('.sub-gsc');
+      if (sub) {
+        await copyText(sub.dataset.u);
+        markReq(sub.dataset.u, sub.dataset.host);
+        window.open(inspectLink({ url: sub.dataset.prop }, sub.dataset.u), '_blank', 'noopener');
+        await refreshOverview();
+        return;
+      }
+      const rb = e.target.closest('.req-btn');
+      if (rb) {
+        markReq(rb.dataset.u, rb.dataset.host);
+        await refreshOverview();
+      }
+    });
 
     card.addEventListener('click', (e) => {
       const b = e.target.closest('.idx-f');
-      if (b) { curF = b.dataset.f; drawTbl(); }
+      if (b) { curF = b.dataset.f; drawTblCard(); }
     });
-    drawTbl();
+
+    drawKpis();
+    drawQueue();
+    drawTblCard();
   }
 
   // Every known page of a site (sitemap.xml + pages Google showed in search + config.js indexPages + home),
@@ -592,7 +807,10 @@
     const rows = [...byUrl.values()];
     const refresh = () => rows.forEach((r) => {
       const x = idx[r.url];
-      r.st = statusOf(r.url); r.stSort = STATUS[r.st][2]; r.cov = x ? x.cov || x.v : ''; r.at = x ? x.at : 0;
+      const stg = stageOf(r);
+      r.st = statusOf(r.url); r.stSort = STATUS[r.st][2];
+      r.stage = stg.stage; r.stageSort = stg.sort; r.stageNote = stg.note; r.req = reqMap[r.url] || null;
+      r.cov = x ? x.cov || x.v : ''; r.at = x ? x.at : 0;
       r.adv = advise(r, sitemapOk); r.todo = r.adv[0].s; r.win = r.adv.some((d) => d.k === 'win');
     });
     refresh();
@@ -609,12 +827,13 @@
     const { maps, sm, sitemapOk, rows, refresh } = await indexData(s, R);
     if (!alive()) return;
 
-    paint(crumb('index') + pageHead(`${EYEBROW} · ${esc(s.prop.url)}`, `Index status · ${esc(host)}`, `${num(rows.length)} pages known · search data ${rangeText(R)}`)
-      + `<div class="banner">${icon('info')}<div>Google's Indexing API only accepts job-posting and live-stream pages, so asking Google to index a normal page is done by hand: open a page below → <b>Request indexing in Search Console</b> (Google allows about 10 a day). Index checks use the URL Inspection API and are saved in this browser.</div></div>`);
+    paint(crumb('index') + pageHead(`${EYEBROW} · ${esc(s.prop.url)}`, `Index & Copy Queue · ${esc(host)}`, `${num(rows.length)} pages known · search data ${rangeText(R)}`)
+      + `<div class="banner">${icon('info')}<div><b>How to submit cleanly:</b> Press <b>Copy &amp; Submit</b> on any URL — it copies the full URL, marks the page <b>Requested</b>, and opens Search Console URL Inspection so you can request indexing (Google allows ~10 manual requests/day). Later press <b>Check / Re-check</b> to confirm when Google indexes it.</div></div>`);
     const tiles = el('section', 'card kc');
+    const queueCard = el('section', 'card idx-queue');
     const wins = el('section', 'card');
     const mapsCard = el('section', 'card');
-    const card = el('section', 'card', `<div class="card-head"><h2>Pages</h2><div class="idx-tools">
+    const card = el('section', 'card', `<div class="card-head"><h2>All Pages (${num(rows.length)})</h2><div class="idx-tools">
         <button type="button" class="btn primary sm" id="idxRun"></button>
         <button type="button" class="dd" id="idxN" aria-haspopup="listbox" aria-expanded="false" aria-label="How many pages to check"></button>
         <button type="button" class="btn sm" id="idxPing" title="Tell Bing, Yandex and other IndexNow engines about the pages that aren't indexed"></button></div></div>
@@ -622,7 +841,7 @@
       <div class="idx-ping" hidden></div>
       <div class="tbl"></div>
       <p class="note">Page list = the site's sitemap.xml${sm.errors.length ? ` (<b>could not read:</b> ${sm.errors.map(esc).join('; ')})` : ` (${num(sm.urls.length)} URLs)`} + pages Google showed in search + <code>indexPages</code> in config.js. <span id="idxQuota"></span></p>`);
-    app.append(tiles, wins, mapsCard, card);
+    app.append(tiles, queueCard, wins, mapsCard, card);
 
     // sitemaps (Sitemaps API)
     const drawMaps = (msg = '') => {
@@ -648,32 +867,117 @@
     });
     drawMaps();
 
-    // tiles (filter) + quick wins
-    const FILTERS = [['all', 'All pages', () => true], ['yes', 'Indexed', (r) => r.st === 'yes'], ['no', 'Not indexed', (r) => r.st === 'no'], ['unk', 'Not checked', (r) => r.st === 'unk'], ['win', 'Quick wins', (r) => r.win]];
-    let f = 'all', tbl = null;
+    // 4-stage filter tabs + coverage bar + quick wins
+    const FILTERS = [
+      ['all', 'All pages', () => true],
+      ['indexed', 'Indexed', (r) => r.stage === 'indexed'],
+      ['requested', 'Requested (Pending)', (r) => r.stage === 'requested'],
+      ['not_indexed', 'Not indexed', (r) => r.stage === 'not_indexed'],
+      ['not_checked', 'Not checked', (r) => r.stage === 'not_checked'],
+      ['win', 'Quick wins', (r) => r.win],
+    ];
+    let f = 'all', tbl = null, skipOffset = 0;
+
+    const pendingCandidates = () => rows
+      .filter((r) => r.stage === 'not_indexed' || r.stage === 'not_checked')
+      .sort((a, b) => (a.stage === 'not_indexed' ? 0 : 1) - (b.stage === 'not_indexed' ? 0 : 1) || b.impr - a.impr || a.path.length - b.path.length);
+
+    function drawQueue() {
+      const cands = pendingCandidates();
+      const idxNow = cands.length ? skipOffset % cands.length : 0;
+      const cur = cands[idxNow] || null;
+      const globalToday = reqTodayCount(), siteToday = reqTodayCount(host);
+      const meterPct = Math.min(100, Math.round((globalToday / MANUAL_DAY_LIMIT) * 100));
+      queueCard.innerHTML = `<div class="card-head">
+          <h2>Quick Indexing Queue (Copy URL → Submit in GSC)</h2>
+          <div class="idx-tools">
+            <span class="idx-q-quota" title="Google allows ~10 manual Search Console requests per day">Today: <b>${num(globalToday)} / ${MANUAL_DAY_LIMIT}</b>${siteToday ? ` (${num(siteToday)} here)` : ''}<span class="idx-q-meter"><i style="width:${meterPct}%"></i></span></span>
+            ${cands.length ? `<button type="button" class="btn sm" id="qCopy10">${icon('copy')}Copy Top ${Math.min(10, cands.length)} URLs</button>` : ''}
+          </div>
+        </div>
+        ${cur ? `<div class="idx-q-box">
+          <div class="idx-q-info">
+            <div class="idx-q-meta">${stagePill(cur.stage)}<span>Queue ${idxNow + 1} of ${num(cands.length)} pending</span>${cur.impr ? `<span>· <b>${num(cur.impr)}</b> impr</span>` : ''}<span>· ${esc(cur.stageNote)}</span></div>
+            <span class="idx-q-url">${esc(cur.url)}</span>
+          </div>
+          <div class="idx-q-actions">
+            <button type="button" class="btn sm" id="qCopy">${icon('copy')}Copy URL</button>
+            <button type="button" class="btn primary sm" id="qSubmit">${icon('ext')}Copy &amp; Submit in GSC</button>
+            <button type="button" class="btn sm" id="qMark">${icon('check')}Mark Requested</button>
+            ${cands.length > 1 ? '<button type="button" class="btn sm" id="qNext">Next →</button>' : ''}
+          </div>
+        </div>` : `<p class="empty">All known pages on ${esc(host)} are either <b>Indexed</b> or already marked <b>Requested</b>. Press <b>Re-check</b> on Requested pages after 24–48h to confirm Google indexed them.</p>`}`;
+    }
+
     const drawTiles = () => {
-      tiles.innerHTML = `<div class="kc-tabs" role="tablist" aria-label="Filter pages">${FILTERS.map(([k, label, fn]) => { const n = rows.filter(fn).length; return `<button type="button" role="tab" class="kc-tab${k === f ? ' on' : ''}" aria-selected="${k === f}" data-f="${k}"><span class="kc-label">${esc(label)}</span><span class="kc-value">${num(n)}</span><span class="delta">${k === 'all' ? 'show all' : pct(div(n, rows.length))}</span></button>`; }).join('')}</div>`;
-      const top = rows.filter((r) => r.win || (r.st === 'no' && r.adv[0].k === 'fix')).sort((a, b) => b.impr - a.impr || (b.st === 'no') - (a.st === 'no')).slice(0, 6);
-      wins.innerHTML = `<div class="card-head"><h2>Top things to do</h2><span class="note">Biggest impact first (by impressions)</span></div>${top.length ? `<ul class="advice">${top.map((r) => { const d = r.adv.find((x) => x.k === 'win') || r.adv[0]; return `<li class="k-${d.k}"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.path)}</a> <b>${esc(d.s)}</b> ${esc(d.t)}</li>`; }).join('')}</ul>` : `<p class="empty">${rows.some((r) => r.st !== 'unk') ? 'Nothing urgent in the pages checked so far.' : 'Press "Check" below to find out which pages are indexed.'}</p>`}`;
+      const counts = {
+        indexed: rows.filter((r) => r.stage === 'indexed').length,
+        requested: rows.filter((r) => r.stage === 'requested').length,
+        notIndexed: rows.filter((r) => r.stage === 'not_indexed').length,
+        notChecked: rows.filter((r) => r.stage === 'not_checked').length,
+      };
+      tiles.innerHTML = `<div class="kc-tabs" role="tablist" aria-label="Filter pages">${FILTERS.map(([k, label, fn]) => {
+        const n = rows.filter(fn).length;
+        return `<button type="button" role="tab" class="kc-tab${k === f ? ' on' : ''}" aria-selected="${k === f}" data-f="${k}"><span class="kc-label">${esc(label)}</span><span class="kc-value">${num(n)}</span><span class="delta">${k === 'all' ? 'show all' : pct(div(n, rows.length))}</span></button>`;
+      }).join('')}</div>${renderCoverageBar(counts)}`;
+
+      const top = rows.filter((r) => r.win || (r.stage === 'not_indexed' && r.adv[0].k === 'fix')).sort((a, b) => b.impr - a.impr || (b.stage === 'not_indexed') - (a.stage === 'not_indexed')).slice(0, 6);
+      wins.innerHTML = `<div class="card-head"><h2>Top Priority Fixes &amp; Quick Wins</h2><span class="note">Sorted by Search impressions</span></div>${top.length ? `<ul class="advice">${top.map((r) => { const d = r.adv.find((x) => x.k === 'win') || r.adv[0]; return `<li class="k-${d.k}"><a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.path)}</a> <b>${esc(d.s)}</b> ${esc(d.t)}</li>`; }).join('')}</ul>` : `<p class="empty">${rows.some((r) => r.stage !== 'not_checked') ? 'No blocking issues detected in checked pages.' : 'Run a check batch or start copying & submitting URLs from the queue above.'}</p>`}`;
     };
+
     const cols = [
-      { key: 'path', label: 'Page', cls: 'path', html: (r) => `<a href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(r.url)}">${esc(r.path)}</a><span class="title">${[r.inSitemap ? 'in sitemap' : 'not in sitemap', r.inSearch ? 'shows in search' : ''].filter(Boolean).join(' · ')}</span>` },
-      { key: 'stSort', label: 'Index', num: true, lowFirst: true, html: (r) => statusPill(r.st) },
-      { key: 'cov', label: 'Google says', cls: 'wrap', html: (r) => (r.cov ? `${esc(r.cov)}${idx[r.url].crawl ? `<span class="title">crawled ${esc(fmtDay(idx[r.url].crawl))}</span>` : ''}` : '<span class="muted">–</span>') },
-      { key: 'impr', label: 'Impressions', num: true, fmt: num, bar: true },
-      { key: 'best', label: 'Best spot', num: true, lowFirst: true, html: (r) => (r.best ? gpage(r.best) : '<span class="muted">–</span>') },
-      { key: 'todo', label: 'What to do', cls: 'wrap', html: (r) => `<span class="todo-txt k-${r.adv[0].k}" title="${esc(r.adv[0].t)}">${esc(r.todo)}</span>` },
-      { key: 'at', label: 'Checked', num: true, html: (r) => `<button type="button" class="btn sm chk" data-u="${esc(r.url)}"${running ? ' disabled' : ''}>${r.at ? 'Re-check' : 'Check'}</button>${r.at ? `<span class="note block">${esc(ago(r.at))}</span>` : ''}` },
+      { key: 'path', label: 'Page', cls: 'path', html: (r) => `<a href="${esc(r.url)}" target="_blank" rel="noopener" title="${esc(r.url)}"><b>${esc(r.path)}</b></a><span class="title">${[r.inSitemap ? 'in sitemap' : 'not in sitemap', r.inSearch ? 'in search' : '', r.req && r.stage === 'requested' ? r.stageNote : ''].filter(Boolean).join(' · ')}</span>` },
+      { key: 'stageSort', label: 'Status', num: true, lowFirst: true, html: (r) => stagePill(r.stage) },
+      { key: 'cov', label: 'Details / Google says', cls: 'wrap', html: (r) => `<span>${esc(r.cov || r.stageNote)}</span>${r.at && idx[r.url]?.crawl ? `<span class="title">crawled ${esc(fmtDay(idx[r.url].crawl))}</span>` : ''}` },
+      { key: 'impr', label: 'Impr', num: true, fmt: num, bar: true },
+      { key: 'best', label: 'Spot', num: true, lowFirst: true, html: (r) => (r.best ? gpage(r.best) : '<span class="muted">–</span>') },
+      { key: 'todo', label: 'Copy &amp; Indexing Actions', html: (r) => `<div class="idx-act-grp">
+          <button type="button" class="btn xs copy-url" data-u="${esc(r.url)}" title="Copy full URL">${icon('copy')}Copy</button>
+          <button type="button" class="btn xs primary-soft sub-gsc" data-u="${esc(r.url)}" title="Copy URL, mark Requested &amp; open Search Console">${icon('ext')}Submit</button>
+          <button type="button" class="btn xs req-btn${r.req ? ' req-on' : ''}" data-u="${esc(r.url)}" title="${r.req ? 'Unmark Requested' : 'Mark as Requested'}">${r.req ? '✓ Req' : 'Mark Req'}</button>
+          <button type="button" class="btn xs chk" data-u="${esc(r.url)}"${running ? ' disabled' : ''}>${r.at ? 'Re-check' : 'Check'}</button>
+        </div>` },
     ];
     const visible = () => rows.filter(FILTERS.find((x) => x[0] === f)[2]);
-    const drawTable = () => { tbl = table($('.tbl', card), cols, visible(), { sort: 'stSort', asc: true, search: 'Search pages', expand: (r) => indexDetail(r, s.prop), rowKey: (r) => r.url }); };
-    tiles.addEventListener('click', (e) => { const b = e.target.closest('.kc-tab'); if (b) { f = b.dataset.f; drawTiles(); drawTable(); drawTools(); } });
+    const drawTable = () => { tbl = table($('.tbl', card), cols, visible(), { sort: 'stageSort', asc: true, search: 'Search URL or path', expand: (r) => indexDetail(r, s.prop), rowKey: (r) => r.url }); };
+    const syncAll = () => { refresh(); drawTiles(); drawQueue(); tbl.redraw(); drawTools(); };
+
+    tiles.addEventListener('click', (e) => {
+      const b = e.target.closest('.kc-tab');
+      if (b) { f = b.dataset.f; drawTiles(); drawTable(); drawTools(); }
+    });
+
+    queueCard.addEventListener('click', async (e) => {
+      const cands = pendingCandidates();
+      const idxNow = cands.length ? skipOffset % cands.length : 0;
+      const cur = cands[idxNow] || null;
+      if (e.target.closest('#qCopy10')) {
+        const list = cands.slice(0, 10).map((x) => x.url);
+        if (list.length && await copyText(list.join('\n'))) flashBtn(e.target.closest('#qCopy10'), `${icon('check')}Copied ${list.length}`);
+        return;
+      }
+      if (!cur) return;
+      if (e.target.closest('#qCopy')) {
+        if (await copyText(cur.url)) flashBtn(e.target.closest('#qCopy'), `${icon('check')}Copied!`);
+      } else if (e.target.closest('#qSubmit')) {
+        await copyText(cur.url);
+        markReq(cur.url, host);
+        window.open(inspectLink(s.prop, cur.url), '_blank', 'noopener');
+        syncAll();
+      } else if (e.target.closest('#qMark')) {
+        markReq(cur.url, host);
+        syncAll();
+      } else if (e.target.closest('#qNext')) {
+        skipOffset = (skipOffset + 1) % Math.max(1, cands.length);
+        drawQueue();
+      }
+    });
 
     // check runner: N unchecked pages from the current filter (pages with impressions first), 3 at a time
     let running = null, nPick = Number(store.get('cl_gsc_idx_n')) || 50;
     if (!BATCH_SIZES.includes(nPick)) nPick = 50;
     const queue = () => visible().filter((r) => r.st === 'unk').sort((a, b) => b.impr - a.impr);
-    const notIndexed = () => rows.filter((r) => r.st === 'no');
+    const notIndexed = () => rows.filter((r) => r.stage === 'not_indexed' || r.stage === 'not_checked');
     function drawTools() {
       const left = Math.max(0, DAY_QUOTA - quotaUsed(s.prop.url)), q = queue().length;
       const run = $('#idxRun', card);
@@ -682,12 +986,12 @@
       $('#idxN', card).innerHTML = `<span class="dd-text"><b>${nPick} pages</b></span>${icon('chev')}`;
       $('#idxN', card).disabled = !!running;
       const ni = notIndexed().length, ping = $('#idxPing', card);
-      ping.textContent = `Ping IndexNow (${num(Math.min(ni, 100))} not indexed)`;
+      ping.textContent = `Ping IndexNow (${num(Math.min(ni, 100))} pending)`;
       ping.disabled = !ni || !INDEXNOW_KEY;
-      $('#idxQuota', card).textContent = `Index checks used today for this property: ${num(quotaUsed(s.prop.url))} of ${num(DAY_QUOTA)}.`;
+      $('#idxQuota', card).textContent = `API checks used today for this property: ${num(quotaUsed(s.prop.url))} of ${num(DAY_QUOTA)}.`;
     }
     let redrawT = 0;
-    const redrawSoon = () => { if (redrawT) return; redrawT = setTimeout(() => { redrawT = 0; if (!alive()) return; refresh(); drawTiles(); tbl.redraw(); drawTools(); }, 400); };
+    const redrawSoon = () => { if (redrawT) return; redrawT = setTimeout(() => { redrawT = 0; if (!alive()) return; syncAll(); }, 400); };
     const prog = $('.idx-progress', card);
     function showProgress(job) {
       prog.hidden = false;
@@ -713,7 +1017,7 @@
       await Promise.all(Array.from({ length: WORKERS }, worker));
       job.end = true; running = null;
       if (!alive()) return;
-      showProgress(job); refresh(); drawTiles(); tbl.redraw(); drawTools();
+      showProgress(job); syncAll();
     }
     $('#idxRun', card).addEventListener('click', () => runChecks(queue().slice(0, nPick)));
     $('#idxStop', card).addEventListener('click', () => { if (running) { running.stop = true; running.msg = 'stopped'; } });
@@ -721,7 +1025,27 @@
       title: 'Pages per check', value: nPick, items: BATCH_SIZES.map((n) => ({ value: n, label: `${n} pages`, hint: `${Math.ceil(n / 60)} min or less` })),
       onSelect: (v) => { nPick = v; store.set('cl_gsc_idx_n', String(v)); drawTools(); },
     }));
-    card.addEventListener('click', (e) => {
+    card.addEventListener('click', async (e) => {
+      const cp = e.target.closest('.copy-url');
+      if (cp) {
+        if (await copyText(cp.dataset.u)) flashBtn(cp, `${icon('check')}Copied`);
+        return;
+      }
+      const sub = e.target.closest('.sub-gsc');
+      if (sub) {
+        await copyText(sub.dataset.u);
+        markReq(sub.dataset.u, host);
+        window.open(inspectLink(s.prop, sub.dataset.u), '_blank', 'noopener');
+        syncAll();
+        return;
+      }
+      const rb = e.target.closest('.req-btn');
+      if (rb) {
+        const u = normUrl(rb.dataset.u);
+        if (reqMap[u]) unmarkReq(u); else markReq(u, host);
+        syncAll();
+        return;
+      }
       const b = e.target.closest('.chk');
       if (!b || running) return;
       const r = rows.find((x) => x.url === b.dataset.u);
@@ -743,11 +1067,11 @@
       box.innerHTML = `<div class="banner">${icon('info')}<div><b>Sent ${num(sent)} of ${num(urls.length)} URLs to IndexNow.</b> IndexNow tells Bing, Yandex and other engines; <b>Google does not use it</b>. The browser can't read IndexNow's reply, so to see the result run this (Git Bash / macOS / Linux; 200 or 202 = accepted):
         <div class="code-row" style="margin-top:8px"><pre class="code">${esc(cmd)}</pre><button type="button" class="btn" id="copyPing">${icon('copy')}Copy</button></div></div></div>`;
       const cp = $('#copyPing', box);
-      cp.onclick = () => { if (navigator.clipboard) navigator.clipboard.writeText(cmd).then(() => { cp.lastChild.textContent = 'Copied'; }, () => {}); };
+      cp.onclick = async () => { if (await copyText(cmd)) flashBtn(cp, `${icon('check')}Copied`); };
       drawTools();
     });
 
-    drawTiles(); drawTable(); drawTools();
+    drawTiles(); drawQueue(); drawTable(); drawTools();
   }
 
   function viewSignIn(msg) {
