@@ -108,6 +108,27 @@ window.ADMIN_CONFIG = {
   // Sites where people can make an account (sign in with email or Google). Only these show under
   // "Auto welcome mail": 3D Models and Video Maker have no login, so a welcome mail can never go out there.
   loginSites: ['linkinbio.codelove.in', 'minisites.codelove.in', 'utubeflow.codelove.in', 'webly.codelove.in'],
+  // Public Firebase Web configs for login sites (used by Network → Login Sites to inspect user pages & edit themes/floater).
+  loginApps: {
+    'linkinbio.codelove.in': {
+      apiKey: 'AIzaSyD5RaJlbbV_NRXo10hvPxmBO3g_cF0ETAk',
+      authDomain: 'link-in-bio-e5fa5.firebaseapp.com',
+      projectId: 'link-in-bio-e5fa5',
+      appId: '1:842856135773:web:0034b40ff109a8517ba1b4',
+    },
+    'minisites.codelove.in': {
+      apiKey: 'AIzaSyAmuyRkhchtbylwG_atCoEhPzAr_0Xlhcs',
+      authDomain: 'minisites-98ba5.firebaseapp.com',
+      projectId: 'minisites-98ba5',
+      appId: '1:172354278939:web:e651c0ce78ae30d461cabe',
+    },
+    'utubeflow.codelove.in': {
+      apiKey: 'AIzaSyD3z-PwK6qjGft7EHRfsKRENGIfBii1iCg',
+      authDomain: 'for-all-cd03b.firebaseapp.com',
+      projectId: 'for-all-cd03b',
+      appId: '1:1097448063845:web:0f9797d7719777f2b4178c',
+    },
+  },
   // Sites left out of Users → Emails (people seen there by the tracker are not shown either).
   emailsHidden: ['downloader.codelove.in'],
 

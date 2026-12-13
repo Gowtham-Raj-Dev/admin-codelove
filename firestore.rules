@@ -163,11 +163,13 @@ service cloud.firestore {
       return request.auth != null && get(/databases/$(database)/documents/wsites/$(siteId)).data.uid == request.auth.uid;
     }
     match /wsites/{siteId} {
-      allow read, delete: if request.auth != null && resource.data.uid == request.auth.uid;
+      allow read: if isOwner() || (request.auth != null && resource.data.uid == request.auth.uid);
+      allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
       allow create: if request.auth != null && siteId.matches('^[a-z0-9]{12}$') && okWsite();
       allow update: if request.auth != null && resource.data.uid == request.auth.uid && okWsite();
       match /d/{day} {
-        allow read, delete: if wOwner(siteId);
+        allow read: if isOwner() || wOwner(siteId);
+        allow delete: if wOwner(siteId);
         allow create, update: if day.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$')
           && exists(/databases/$(database)/documents/wsites/$(siteId))
           && request.resource.data.keys().hasOnly(['t', 'p', 'h', 'r', 'dev', 'tz', 'clk', 'br', 'live'])

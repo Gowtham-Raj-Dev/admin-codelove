@@ -656,13 +656,16 @@
   function allowNetItem(x) {
     return !(host === 'codelove.in' && x.h === 'downloader.codelove.in');
   }
+  function defaultHostMode(h) {
+    return (h === 'linkinbio.codelove.in' || h === 'minisites.codelove.in') ? 'user' : 'on';
+  }
   function defaultNetCfg() {
     return {
       fl: true, ft: true, pos: 'bottom-right',
       title: 'CodeLove Community', sub: 'All free 3D assets, AI tools, video utilities & games',
       s: DEFAULT_NET_SITES.map(function (r) {
         var on = r[0] !== 'downloader.codelove.in';
-        return { h: r[0], n: r[1], c: r[2], d: r[3], fl: on, ft: on };
+        return { h: r[0], n: r[1], c: r[2], d: r[3], fl: on, ft: on, fm: defaultHostMode(r[0]) };
       }).filter(allowNetItem)
     };
   }
@@ -673,7 +676,9 @@
       if (!f) return def;
       var raw = f.b && f.b.stringValue ? JSON.parse(f.b.stringValue) : {};
       var arr = Array.isArray(raw.s) ? raw.s.map(function (it) {
-        return { h: String(it.h || '').toLowerCase(), n: String(it.n || it.h || ''), c: String(it.c || 'Tools'), d: String(it.d || ''), fl: it.fl !== false, ft: it.ft !== false };
+        var h = String(it.h || '').toLowerCase();
+        var fm = (it.fm === 'off' || it.fm === 'user' || it.fm === 'on') ? it.fm : defaultHostMode(h);
+        return { h: h, n: String(it.n || it.h || ''), c: String(it.c || 'Tools'), d: String(it.d || ''), fl: it.fl !== false, ft: it.ft !== false, fm: fm };
       }).filter(function (x) { return x.h && allowNetItem(x); }) : def.s;
       return {
         fl: !(f.on && f.on.booleanValue === false) && raw.fl !== false,
@@ -757,8 +762,12 @@
   function renderFloater(netCfg) {
     var prev = document.querySelector('[data-cl-floater]');
     var items = (netCfg.s || []).filter(function (x) { return x.fl !== false; });
+    var hostCfg = null;
+    for (var hi = 0; hi < (netCfg.s || []).length; hi++) { if (netCfg.s[hi].h === host) { hostCfg = netCfg.s[hi]; break; } }
+    var hostMode = (hostCfg && hostCfg.fm) || defaultHostMode(host);
+    var userHid = hostMode === 'user' && window.__clPageFloater === false;
     if (prev && prev.__clOff) prev.__clOff();
-    if (!netCfg.fl || !items.length || host === 'admin.codelove.in') {
+    if (!netCfg.fl || !items.length || host === 'admin.codelove.in' || hostMode === 'off' || userHid) {
       if (prev) prev.remove();
       return;
     }
@@ -955,7 +964,10 @@
   function networkSetup() {
     var force = /[?&]cl_net=1/.test(location.search);
     var lastJson = '';
+    var lastCfg = null;
+    window.__clSyncFloater = function () { if (lastCfg) renderFloater(lastCfg); };
     function apply(cfg) {
+      lastCfg = cfg;
       var s = JSON.stringify(cfg);
       if (s === lastJson) return;
       lastJson = s;

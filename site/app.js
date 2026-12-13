@@ -26,7 +26,7 @@
     { src: 'am', tabLabel: 'Ads', title: 'Ads', ic: 'trend', items: [['overview', 'All ads', 'overview'], ['daily', 'Daily revenue', 'report'], ['admaven', 'AdMaven', 'coin'], ['adsterra', 'Adsterra', 'coin'], ['impact', 'Before vs after ads', 'trend'], ['countries', 'Countries', 'globe'], ['setup', 'Setup', 'setup']] },
     { src: 'gm', tabLabel: 'Games', title: 'Game Revenue', ic: 'game', items: [['overview', 'Overview', 'overview'], ['top', 'Most played', 'trend'], ['new', 'New games', 'addlink'], ['entry', 'Enter revenue', 'coin']] },
     { src: 'tools', tabLabel: 'Tools', title: 'Tools', ic: 'tool', items: [['overview', 'Site health', 'health'], ['uptime', 'Uptime', 'uptime'], ['checker', 'Page checker', 'fact'], ['broken', 'Broken links', 'linkoff'], ['ranks', 'Rank tracker', 'trend'], ['speed', 'PageSpeed', 'gauge'], ['utm', 'UTM link builder', 'addlink'], ['links', 'Quick links', 'bookmarks']] },
-    { src: 'net', tabLabel: 'Network', title: 'Network & Floater', ic: 'globe', items: [['overview', 'Floater & Footer', 'globe'], ['embed', 'Embed & Guide', 'code']] },
+    { src: 'net', tabLabel: 'Network', title: 'Network & Floater', ic: 'globe', items: [['overview', 'Floater & Footer', 'globe'], ['sites', 'Login Sites', 'person'], ['embed', 'Embed & Guide', 'code']] },
   ];
   // Sections and tools that have a real product logo use it instead of a generic icon.
   const groupIcon = (g) => CL.logo(g.src) || icon(g.ic);
@@ -62,7 +62,7 @@
     else if (src === 'usr') { for (const t of ['emails', 'regular', 'searches']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'gm') { for (const t of ['top', 'new', 'entry']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'am') { for (const t of ['countries', 'setup', 'impact', 'admaven', 'adsterra', 'daily']) if (path.startsWith('/' + t)) tab = t; }
-    else if (src === 'net' && path.startsWith('/embed')) tab = 'embed';
+    else if (src === 'net') { for (const t of ['sites', 'embed']) if (path.startsWith('/' + t)) tab = t; }
     if (site) site = site.toLowerCase().replace(/[^a-z0-9.-]/g, '') || null;
     return { src, tab, site, params };
   }
@@ -162,10 +162,11 @@
     const gmEntry = state.src === 'gm' && state.tab === 'entry';
     const ownDaily = state.src === 'own' && state.tab === 'daily';
     const amSetup = state.src === 'am' && (state.tab === 'setup' || state.tab === 'impact' || state.tab === 'daily'); // Daily revenue has its own From/To on the page
-    rb.disabled = state.tab === 'live' || state.tab === 'tracker' || ownDaily || repOther || adsOther || gmEntry || amSetup || state.src === 'comm' || state.src === 'net' || (tools && state.tab !== 'ranks');
+    const netSites = state.src === 'net' && state.tab === 'sites';
+    rb.disabled = state.tab === 'live' || state.tab === 'tracker' || ownDaily || repOther || adsOther || gmEntry || amSetup || state.src === 'comm' || (state.src === 'net' && !netSites) || (tools && state.tab !== 'ranks');
     rb.title = rb.disabled ? (repOther ? 'Saved reports keep the range they were made with' : 'This page is not date based') : '';
     sb.innerHTML = `${state.site ? favicon(state.site) : icon('globe')}<span class="dd-text"><b>${esc(state.site || 'All sites')}</b></span>${icon('chev')}`;
-    sb.disabled = state.tab === 'tracker' || repOther || adsOther || toolsNoSite || commSites || state.src === 'gm' || state.src === 'am' || state.src === 'net';
+    sb.disabled = state.tab === 'tracker' || repOther || adsOther || toolsNoSite || commSites || state.src === 'gm' || state.src === 'am' || (state.src === 'net' && !netSites);
     $('#refresh').innerHTML = icon('refresh');
   }
 
@@ -224,7 +225,7 @@
   $('#refresh').addEventListener('click', () => {
     const b = $('#refresh');
     b.classList.add('spin'); setTimeout(() => b.classList.remove('spin'), 700);
-    OWN.clear(); GA.clear(); GSC.clear(); REP.clear(); ADS.clear(); TOOLS.clear(); COMM.clear(); USERS.clear(); GAMES.clear(); ADMAVEN.clear(); route();
+    OWN.clear(); GA.clear(); GSC.clear(); REP.clear(); ADS.clear(); TOOLS.clear(); COMM.clear(); USERS.clear(); GAMES.clear(); ADMAVEN.clear(); NET.clear(); route();
   });
 
   // ---------- account + theme ----------
