@@ -1,0 +1,925 @@
+{
+  "dataSource": "MEASURED_LOCAL_REPO_AUDIT",
+  "generatedAt": "2026-12-13T06:47:34.124Z",
+  "siteCount": 24,
+  "sites": {
+    "codelove.in": {
+      "host": "codelove.in",
+      "folder": "codelove-parent-domain",
+      "exists": true,
+      "builtHtmlCount": 90,
+      "scannedCount": 90,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 85,
+      "hasTjs": true,
+      "duplicateTitles": [
+        {
+          "title": "this page has moved | codelove",
+          "count": 5,
+          "pages": [
+            "/blog/best-video-formats-explained",
+            "/blog/how-link-in-bio-pages-boost-your-presence",
+            "/blog/how-to-convert-video-to-gif",
+            "/blog/how-video-compression-works",
+            "/products/videotoframe"
+          ]
+        }
+      ],
+      "duplicateDescs": [],
+      "weakMetaCount": 5,
+      "weakMetaSample": [
+        {
+          "route": "/blog/best-video-formats-explained",
+          "issue": "missing description"
+        },
+        {
+          "route": "/blog/how-link-in-bio-pages-boost-your-presence",
+          "issue": "missing description"
+        },
+        {
+          "route": "/blog/how-to-convert-video-to-gif",
+          "issue": "missing description"
+        },
+        {
+          "route": "/blog/how-video-compression-works",
+          "issue": "missing description"
+        },
+        {
+          "route": "/products/videotoframe",
+          "issue": "missing description"
+        }
+      ],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 5,
+      "missingJsonLdCount": 5,
+      "orphanPages": [
+        "/blog/best-video-formats-explained",
+        "/blog/how-link-in-bio-pages-boost-your-presence",
+        "/blog/how-to-convert-video-to-gif",
+        "/blog/how-video-compression-works",
+        "/products/videotoframe"
+      ],
+      "missingFromSitemap": [
+        "/blog/best-video-formats-explained",
+        "/blog/how-link-in-bio-pages-boost-your-presence",
+        "/blog/how-to-convert-video-to-gif",
+        "/blog/how-video-compression-works",
+        "/products/videotoframe"
+      ],
+      "noindexCount": 0
+    },
+    "models.codelove.in": {
+      "host": "models.codelove.in",
+      "folder": "three-d-models",
+      "exists": true,
+      "builtHtmlCount": 40,
+      "scannedCount": 40,
+      "robots": "out/robots.txt",
+      "sitemap": "src/data/sitemap.xml (index)",
+      "sitemapUrls": 8880,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 7,
+      "orphanPages": [
+        "/404",
+        "/models/1999-rq36-asteroid",
+        "/_not-found"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/_not-found"
+      ],
+      "noindexCount": 2
+    },
+    "games.codelove.in": {
+      "host": "games.codelove.in",
+      "folder": "games.codelove.in",
+      "exists": true,
+      "builtHtmlCount": 39,
+      "scannedCount": 39,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 41,
+      "hasTjs": true,
+      "duplicateTitles": [
+        {
+          "title": "aisle zero — coming soon | games.codelove.in",
+          "count": 2,
+          "pages": [
+            "/aisle-zero/",
+            "/aisle-zero/play/"
+          ]
+        },
+        {
+          "title": "castaway — coming soon | games.codelove.in",
+          "count": 2,
+          "pages": [
+            "/castaway/",
+            "/castaway/play/"
+          ]
+        },
+        {
+          "title": "night heist — coming soon | games.codelove.in",
+          "count": 2,
+          "pages": [
+            "/night-heist/",
+            "/night-heist/play/"
+          ]
+        },
+        {
+          "title": "nova strike — coming soon | games.codelove.in",
+          "count": 2,
+          "pages": [
+            "/nova-strike/",
+            "/nova-strike/play/"
+          ]
+        },
+        {
+          "title": "sky courier — coming soon | games.codelove.in",
+          "count": 2,
+          "pages": [
+            "/sky-courier/",
+            "/sky-courier/play/"
+          ]
+        }
+      ],
+      "duplicateDescs": [
+        {
+          "desc": "a first-person 3d horror game set in the abandoned sri velan super market. push your cart ",
+          "count": 2,
+          "pages": [
+            "/aisle-zero/",
+            "/aisle-zero/play/"
+          ]
+        },
+        {
+          "desc": "a 3d survival crafting game. wash up on a wild island, loot the wreck, chop trees, mine ro",
+          "count": 2,
+          "pages": [
+            "/castaway/",
+            "/castaway/play/"
+          ]
+        },
+        {
+          "desc": "a 3d stealth heist in eight cases. sneak through a museum&#x27;s egyptian wing after closi",
+          "count": 2,
+          "pages": [
+            "/night-heist/",
+            "/night-heist/play/"
+          ]
+        },
+        {
+          "desc": "a 3d on-rails space shooter. fly a racer through an asteroid belt, a graveyard of drifting",
+          "count": 2,
+          "pages": [
+            "/nova-strike/",
+            "/nova-strike/play/"
+          ]
+        },
+        {
+          "desc": "a 3d flying game. pilot a little mail airship over a sea of clouds, pick up parcels at sky",
+          "count": 2,
+          "pages": [
+            "/sky-courier/",
+            "/sky-courier/play/"
+          ]
+        }
+      ],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404",
+        "/aisle-zero/play",
+        "/castaway/play",
+        "/night-heist/play",
+        "/nova-strike/play",
+        "/sky-courier/play"
+      ],
+      "missingFromSitemap": [
+        "/404"
+      ],
+      "noindexCount": 1
+    },
+    "downloader.codelove.in": {
+      "host": "downloader.codelove.in",
+      "folder": "downloader",
+      "exists": true,
+      "builtHtmlCount": 0,
+      "scannedCount": 0,
+      "robots": "src/app/robots.txt",
+      "sitemap": "dynamic-route",
+      "sitemapUrls": 0,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [],
+      "missingFromSitemap": [],
+      "noindexCount": 0
+    },
+    "linkinbio.codelove.in": {
+      "host": "linkinbio.codelove.in",
+      "folder": "link-in-bio",
+      "exists": true,
+      "builtHtmlCount": 30,
+      "scannedCount": 30,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 21,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/dashboard",
+        "/dashboard/links",
+        "/dashboard/profile",
+        "/dashboard/settings",
+        "/dashboard/socials",
+        "/dashboard/themes",
+        "/u/demo"
+      ],
+      "missingFromSitemap": [
+        "/dashboard",
+        "/login",
+        "/dashboard/links",
+        "/dashboard/profile",
+        "/dashboard/settings",
+        "/dashboard/socials",
+        "/dashboard/themes",
+        "/u/ariacreates",
+        "/u/demo"
+      ],
+      "noindexCount": 9
+    },
+    "videotogif.codelove.in": {
+      "host": "videotogif.codelove.in",
+      "folder": "video-to-gif",
+      "exists": true,
+      "builtHtmlCount": 16,
+      "scannedCount": 16,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 14,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 1,
+      "weakMetaSample": [
+        {
+          "route": "/about/",
+          "issue": "short title (18)"
+        }
+      ],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/community"
+      ],
+      "noindexCount": 2
+    },
+    "videotoimages.codelove.in": {
+      "host": "videotoimages.codelove.in",
+      "folder": "video-to-images",
+      "exists": true,
+      "builtHtmlCount": 15,
+      "scannedCount": 15,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 15,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [],
+      "missingFromSitemap": [],
+      "noindexCount": 0
+    },
+    "utubeflow.codelove.in": {
+      "host": "utubeflow.codelove.in",
+      "folder": "youtube-for-all",
+      "exists": true,
+      "builtHtmlCount": 8,
+      "scannedCount": 8,
+      "robots": "dist/robots.txt",
+      "sitemap": "dist/sitemap.xml",
+      "sitemapUrls": 8,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [],
+      "missingFromSitemap": [],
+      "noindexCount": 0
+    },
+    "javaplay.codelove.in": {
+      "host": "javaplay.codelove.in",
+      "folder": "java-game-emu",
+      "exists": true,
+      "builtHtmlCount": 8,
+      "scannedCount": 8,
+      "robots": "web/robots.txt",
+      "sitemap": "web/sitemap.xml",
+      "sitemapUrls": 8,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 1,
+      "missingJsonLdCount": 1,
+      "orphanPages": [],
+      "missingFromSitemap": [],
+      "noindexCount": 0
+    },
+    "videocut.codelove.in": {
+      "host": "videocut.codelove.in",
+      "folder": "video-cut",
+      "exists": true,
+      "builtHtmlCount": 11,
+      "scannedCount": 11,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 9,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 1,
+      "weakMetaSample": [
+        {
+          "route": "/contact/",
+          "issue": "short title (18)"
+        }
+      ],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404",
+        "/_not-found"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/_not-found"
+      ],
+      "noindexCount": 2
+    },
+    "videomaker.codelove.in": {
+      "host": "videomaker.codelove.in",
+      "folder": "video-maker",
+      "exists": true,
+      "builtHtmlCount": 7,
+      "scannedCount": 7,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 5,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404",
+        "/_not-found"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/_not-found"
+      ],
+      "noindexCount": 2
+    },
+    "apps.codelove.in": {
+      "host": "apps.codelove.in",
+      "folder": "apps-codelove",
+      "exists": true,
+      "builtHtmlCount": 28,
+      "scannedCount": 28,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 26,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404",
+        "/_not-found"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/_not-found"
+      ],
+      "noindexCount": 2
+    },
+    "gowtham.codelove.in": {
+      "host": "gowtham.codelove.in",
+      "folder": "gowtham-portfolio",
+      "exists": true,
+      "builtHtmlCount": 5,
+      "scannedCount": 5,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 5,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 1,
+      "weakMetaSample": [
+        {
+          "route": "/contact",
+          "issue": "short title (15)"
+        }
+      ],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [],
+      "missingFromSitemap": [],
+      "noindexCount": 0
+    },
+    "webly.codelove.in": {
+      "host": "webly.codelove.in",
+      "folder": "webly-codelove",
+      "exists": true,
+      "builtHtmlCount": 16,
+      "scannedCount": 16,
+      "robots": "site/robots.txt",
+      "sitemap": "site/sitemap.xml",
+      "sitemapUrls": 15,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 1,
+      "weakMetaSample": [
+        {
+          "route": "/terms",
+          "issue": "short description (22)"
+        }
+      ],
+      "missingCanonicalCount": 2,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 2,
+      "orphanPages": [
+        "/privacy",
+        "/terms",
+        "/community",
+        "/sites"
+      ],
+      "missingFromSitemap": [
+        "/privacy",
+        "/terms",
+        "/dashboard"
+      ],
+      "noindexCount": 1
+    },
+    "satisfying-video-maker.codelove.in": {
+      "host": "satisfying-video-maker.codelove.in",
+      "folder": "satisfying-video-maker",
+      "exists": true,
+      "builtHtmlCount": 11,
+      "scannedCount": 11,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 106,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 1,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404",
+        "/_not-found"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/community",
+        "/_not-found"
+      ],
+      "noindexCount": 2
+    },
+    "voltarc.codelove.in": {
+      "host": "voltarc.codelove.in",
+      "folder": "playgama.codelove",
+      "exists": true,
+      "builtHtmlCount": 41,
+      "scannedCount": 41,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 4412,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 8,
+      "weakMetaSample": [
+        {
+          "route": "/about/",
+          "issue": "short title (15)"
+        },
+        {
+          "route": "/contact/",
+          "issue": "short title (17)"
+        },
+        {
+          "route": "/contact/",
+          "issue": "short description (38)"
+        },
+        {
+          "route": "/favorites/",
+          "issue": "short title (19)"
+        },
+        {
+          "route": "/new-games/",
+          "issue": "short title (19)"
+        },
+        {
+          "route": "/privacy/",
+          "issue": "short description (49)"
+        },
+        {
+          "route": "/recently-played/",
+          "issue": "short description (58)"
+        },
+        {
+          "route": "/terms/",
+          "issue": "short description (51)"
+        }
+      ],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 2,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404",
+        "/_not-found"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/play",
+        "/_not-found"
+      ],
+      "noindexCount": 3
+    },
+    "toolkit.codelove.in": {
+      "host": "toolkit.codelove.in",
+      "folder": "i-love-convert",
+      "exists": true,
+      "builtHtmlCount": 73,
+      "scannedCount": 73,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 71,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404",
+        "/_not-found"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/_not-found"
+      ],
+      "noindexCount": 4
+    },
+    "minisites.codelove.in": {
+      "host": "minisites.codelove.in",
+      "folder": "minisites-codelove",
+      "exists": true,
+      "builtHtmlCount": 0,
+      "scannedCount": 0,
+      "robots": "src/app/robots.txt",
+      "sitemap": "dynamic-route",
+      "sitemapUrls": 0,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [],
+      "missingFromSitemap": [],
+      "noindexCount": 0
+    },
+    "noiseremover.codelove.in": {
+      "host": "noiseremover.codelove.in",
+      "folder": "noise-remover",
+      "exists": true,
+      "builtHtmlCount": 18,
+      "scannedCount": 18,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 16,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404",
+        "/_not-found"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/_not-found"
+      ],
+      "noindexCount": 2
+    },
+    "audiototext.codelove.in": {
+      "host": "audiototext.codelove.in",
+      "folder": "audiototext-codelove",
+      "exists": true,
+      "builtHtmlCount": 21,
+      "scannedCount": 21,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 19,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404",
+        "/_not-found"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/_not-found"
+      ],
+      "noindexCount": 2
+    },
+    "audiotranslator.codelove.in": {
+      "host": "audiotranslator.codelove.in",
+      "folder": "audiotranslator-codelove",
+      "exists": true,
+      "builtHtmlCount": 16,
+      "scannedCount": 16,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 14,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 0,
+      "weakMetaSample": [],
+      "missingCanonicalCount": 0,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404",
+        "/_not-found"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/_not-found"
+      ],
+      "noindexCount": 2
+    },
+    "icons.codelove.in": {
+      "host": "icons.codelove.in",
+      "folder": "icons-codelove",
+      "exists": true,
+      "builtHtmlCount": 63,
+      "scannedCount": 63,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 4137,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 26,
+      "weakMetaSample": [
+        {
+          "route": "/category/arrows/",
+          "issue": "short description (50)"
+        },
+        {
+          "route": "/category/charts/",
+          "issue": "short description (47)"
+        },
+        {
+          "route": "/category/code/",
+          "issue": "short description (47)"
+        },
+        {
+          "route": "/category/commerce/",
+          "issue": "short description (49)"
+        },
+        {
+          "route": "/category/communication/",
+          "issue": "short description (48)"
+        },
+        {
+          "route": "/category/components/",
+          "issue": "short description (57)"
+        },
+        {
+          "route": "/category/design/",
+          "issue": "short description (49)"
+        },
+        {
+          "route": "/category/devices/",
+          "issue": "short description (46)"
+        },
+        {
+          "route": "/category/duotone/",
+          "issue": "short description (50)"
+        },
+        {
+          "route": "/category/files/",
+          "issue": "short description (47)"
+        },
+        {
+          "route": "/category/geometric/",
+          "issue": "short description (58)"
+        },
+        {
+          "route": "/category/gradient/",
+          "issue": "short description (56)"
+        },
+        {
+          "route": "/category/health/",
+          "issue": "short description (41)"
+        },
+        {
+          "route": "/category/interface/",
+          "issue": "short description (58)"
+        },
+        {
+          "route": "/category/isometric/",
+          "issue": "short description (59)"
+        }
+      ],
+      "missingCanonicalCount": 1,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404",
+        "/css-loading-spinners",
+        "/svg-to-react-jsx-converter",
+        "/tailwind-ui-components",
+        "/_not-found"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/_not-found"
+      ],
+      "noindexCount": 2
+    },
+    "hdri.codelove.in": {
+      "host": "hdri.codelove.in",
+      "folder": "hdri-codelove",
+      "exists": true,
+      "builtHtmlCount": 45,
+      "scannedCount": 45,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 658,
+      "hasTjs": true,
+      "duplicateTitles": [],
+      "duplicateDescs": [],
+      "weakMetaCount": 4,
+      "weakMetaSample": [
+        {
+          "route": "/contact/",
+          "issue": "short description (39)"
+        },
+        {
+          "route": "/license/",
+          "issue": "short description (43)"
+        },
+        {
+          "route": "/privacy/",
+          "issue": "short description (39)"
+        },
+        {
+          "route": "/terms/",
+          "issue": "short description (48)"
+        }
+      ],
+      "missingCanonicalCount": 1,
+      "missingH1Count": 0,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404",
+        "/hdri/architectural-glass-conservatory-bright",
+        "/hdri/architectural-glass-conservatory-hard-sun",
+        "/hdri/architectural-glass-conservatory-moody",
+        "/hdri/architectural-glass-conservatory-soft",
+        "/hdri/architectural-library-reading-bay-bright",
+        "/studio-lighting-hdri-pack",
+        "/threejs-environment-maps",
+        "/_not-found"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/_not-found"
+      ],
+      "noindexCount": 2
+    },
+    "pbr-textures.codelove.in": {
+      "host": "pbr-textures.codelove.in",
+      "folder": "pbr-textures",
+      "exists": true,
+      "builtHtmlCount": 56,
+      "scannedCount": 56,
+      "robots": "out/robots.txt",
+      "sitemap": "out/sitemap.xml",
+      "sitemapUrls": 1109,
+      "hasTjs": true,
+      "duplicateTitles": [
+        {
+          "title": "pbr textures: 1,080+ free cc0 3d materials & model texturer",
+          "count": 2,
+          "pages": [
+            "/",
+            "/studio/"
+          ]
+        }
+      ],
+      "duplicateDescs": [
+        {
+          "desc": "1,000+ free seamless cc0 3d pbr textures (albedo, normal, roughness, height, ao), image-to",
+          "count": 2,
+          "pages": [
+            "/",
+            "/studio/"
+          ]
+        }
+      ],
+      "weakMetaCount": 1,
+      "weakMetaSample": [
+        {
+          "route": "/terms/",
+          "issue": "short description (47)"
+        }
+      ],
+      "missingCanonicalCount": 2,
+      "missingH1Count": 1,
+      "missingJsonLdCount": 0,
+      "orphanPages": [
+        "/404",
+        "/studio",
+        "/_not-found"
+      ],
+      "missingFromSitemap": [
+        "/404",
+        "/_not-found"
+      ],
+      "noindexCount": 2
+    }
+  }
+}

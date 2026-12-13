@@ -788,7 +788,7 @@
 
   // Data layer for Reports (report.js).
   const lib = {
-    SCOPE, DAY_QUOTA, resolve, daily, series, keywords, targetRows, indexData, inspect, idx, rankOf, quotaUsed, normUrl,
+    SCOPE, DAY_QUOTA, resolve, daily, series, keywords, pages, query, listSitemaps, targetRows, indexData, inspect, idx, rankOf, quotaUsed, normUrl,
     keywordsPrev: (s, R) => keywords(s, { ...R, start: R.prevStart, end: R.prevEnd }),
     targetKeywords, targetRange, targetNote, TARGET_DAYS,
     // raw Search Analytics rows for any dimensions (Tools → Rank tracker uses ['date', 'query'])

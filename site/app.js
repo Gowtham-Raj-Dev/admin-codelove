@@ -17,6 +17,7 @@
 
   const NAV = [
     { src: 'rep', tabLabel: 'Dashboard', title: 'Dashboard', ic: 'grid', items: [['overview', 'Overview', 'overview'], ['daily', 'Daily report', 'report'], ['history', 'History', 'history']] },
+    { src: 'growth', tabLabel: 'SEO Growth', title: 'SEO & Growth (24 Sites)', ic: 'trend', items: [['overview', '24-Site Matrix', 'grid'], ['opportunities', 'Opportunities', 'search'], ['models', 'models.codelove.in', 'verified'], ['weekly', 'Weekly Report', 'report'], ['recommendations', 'Recommendations', 'task']] },
     { src: 'comm', tabLabel: 'Community', title: 'Community', ic: 'chat', items: [['overview', 'Inbox', 'chat'], ['sites', 'By site', 'globe']] },
     { src: 'usr', tabLabel: 'Users', title: 'Users', ic: 'person', items: [['overview', 'Signed-in people', 'person'], ['emails', 'Emails', 'mail'], ['regular', 'Regular visitors', 'history'], ['searches', 'What they search', 'search']] },
     { src: 'own', tabLabel: 'Analytics', title: 'CodeLove Analytics', ic: 'heart', items: [['overview', 'Overview', 'overview'], ['daily', 'Daily report', 'report'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live'], ['tracker', 'Tracker', 'code']] },
@@ -34,8 +35,8 @@
   // Last sub-page opened in each section, so going back to a tab returns to where you were.
   const lastTab = {};
   const lastGroupSrc = {}; // group -> member section last opened (the "Google" rail item returns there)
-  const BASE = { own: '#', ga: '#/ga', gsc: '#/search', rep: '#/reports', ads: '#/adsense', tools: '#/tools', comm: '#/community', usr: '#/users', gm: '#/games', am: '#/admaven', net: '#/network' };
-  const SECTION = { own: () => OWN, ga: () => GA, gsc: () => GSC, rep: () => REP, ads: () => ADS, tools: () => TOOLS, comm: () => COMM, usr: () => USERS, gm: () => GAMES, am: () => ADMAVEN, net: () => NET };
+  const BASE = { own: '#', ga: '#/ga', gsc: '#/search', rep: '#/reports', growth: '#/growth', ads: '#/adsense', tools: '#/tools', comm: '#/community', usr: '#/users', gm: '#/games', am: '#/admaven', net: '#/network' };
+  const SECTION = { own: () => OWN, ga: () => GA, gsc: () => GSC, rep: () => REP, growth: () => GROWTH, ads: () => ADS, tools: () => TOOLS, comm: () => COMM, usr: () => USERS, gm: () => GAMES, am: () => ADMAVEN, net: () => NET };
 
   function parse() {
     const raw = (location.hash || '#/').slice(1) || '/';
@@ -43,7 +44,7 @@
     let path = qi >= 0 ? raw.slice(0, qi) : raw;
     const params = new URLSearchParams(qi >= 0 ? raw.slice(qi + 1) : '');
     let src = 'own';
-    for (const [s, pre] of [['ga', '/ga'], ['gsc', '/search'], ['rep', '/reports'], ['ads', '/adsense'], ['tools', '/tools'], ['comm', '/community'], ['usr', '/users'], ['gm', '/games'], ['am', '/admaven'], ['net', '/network']]) if (path === pre || path.startsWith(pre + '/')) { src = s; path = path.slice(pre.length) || '/'; }
+    for (const [s, pre] of [['ga', '/ga'], ['gsc', '/search'], ['rep', '/reports'], ['growth', '/growth'], ['ads', '/adsense'], ['tools', '/tools'], ['comm', '/community'], ['usr', '/users'], ['gm', '/games'], ['am', '/admaven'], ['net', '/network']]) if (path === pre || path.startsWith(pre + '/')) { src = s; path = path.slice(pre.length) || '/'; }
     let site = params.get('site') || null, tab = 'overview';
     if (path.startsWith('/site/')) site = decodeURIComponent(path.slice(6));
     else if (path.startsWith('/daily') && src === 'own') tab = 'daily';
@@ -59,6 +60,7 @@
     // so #/reports/daily and #/reports/history always fell back to the Dashboard.
     else if (src === 'tools') { for (const t of ['checker', 'speed', 'utm', 'links', 'broken', 'uptime', 'ranks']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'rep') { for (const t of ['daily', 'history', 'view', 'compare']) if (path.startsWith('/' + t)) tab = t; }
+    else if (src === 'growth') { for (const t of ['opportunities', 'models', 'weekly', 'recommendations']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'usr') { for (const t of ['emails', 'regular', 'searches']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'gm') { for (const t of ['top', 'new', 'entry']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'am') { for (const t of ['countries', 'setup', 'impact', 'admaven', 'adsterra', 'daily']) if (path.startsWith('/' + t)) tab = t; }
@@ -78,7 +80,7 @@
   // ---------- sidebar ----------
   // connection dot per data source: on = ready, warn = Google token expired (one click to reconnect), off = not connected
   function srcState(src) {
-    if (src === 'rep' || src === 'tools') return null;
+    if (src === 'rep' || src === 'growth' || src === 'tools') return null;
     if (src === 'am') {
       const a = ADMAVEN.hasKey(), s = ADMAVEN.hasAdsterra();
       return a && s ? ['on', 'AdMaven + Adsterra connected'] : a || s ? ['warn', `${a ? 'Adsterra' : 'AdMaven'} not connected`] : ['off', 'No API keys'];
@@ -91,9 +93,9 @@
   // Sidebar, two parts: a slim dark rail with one icon per section (short label under it), and a panel with the
   // current section's title, connection state and its pages. Clicking a rail icon goes to that section
   // (the page you last had open there).
-  const SEC_COLOR = { rep: '#6366f1', comm: '#8b5cf6', own: '#ec4899', ga: '#f59e0b', gsc: '#22c55e', ads: '#3b82f6', tools: '#14b8a6', usr: '#0ea5e9', gm: '#ef4444', am: '#a855f7', net: '#2563eb' };
-  const SHORT = { rep: 'Home', comm: 'Inbox', usr: 'Users', own: 'Analytics', ga: 'GA4', gsc: 'Search', ads: 'AdSense', tools: 'Tools', gm: 'Games', am: 'Ads', net: 'Network' };
-  const SEC_INFO = { rep: 'Every site at a glance', comm: 'Messages from your sites', usr: 'People who signed in', own: 'Our own visitor tracker', ga: 'Google Analytics 4', gsc: 'Search Console', ads: 'Earnings & approval', tools: 'Checks & helpers', gm: 'VOLTARC plays & earnings', am: 'AdMaven + Adsterra earnings', net: 'Floating icon & footer sync' };
+  const SEC_COLOR = { rep: '#6366f1', growth: '#10b981', comm: '#8b5cf6', own: '#ec4899', ga: '#f59e0b', gsc: '#22c55e', ads: '#3b82f6', tools: '#14b8a6', usr: '#0ea5e9', gm: '#ef4444', am: '#a855f7', net: '#2563eb' };
+  const SHORT = { rep: 'Home', growth: 'Growth', comm: 'Inbox', usr: 'Users', own: 'Analytics', ga: 'GA4', gsc: 'Search', ads: 'AdSense', tools: 'Tools', gm: 'Games', am: 'Ads', net: 'Network' };
+  const SEC_INFO = { rep: 'Every site at a glance', growth: '24-site SEO matrix & weekly reports', comm: 'Messages from your sites', usr: 'People who signed in', own: 'Our own visitor tracker', ga: 'Google Analytics 4', gsc: 'Search Console', ads: 'Earnings & approval', tools: 'Checks & helpers', gm: 'VOLTARC plays & earnings', am: 'AdMaven + Adsterra earnings', net: 'Floating icon & footer sync' };
   // GA4, Search Console and AdSense share one rail item, "Google"; its panel lists the pages of all three.
   const GOOGLE_G = '<svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#4285F4" d="M45.1 24.5c0-1.6-.1-3.1-.4-4.5H24v8.5h11.8c-.5 2.8-2.1 5.1-4.4 6.7v5.5h7.1c4.2-3.8 6.6-9.5 6.6-16.2z"/><path fill="#34A853" d="M24 46c5.9 0 10.9-2 14.5-5.3l-7.1-5.5c-2 1.3-4.5 2.1-7.4 2.1-5.7 0-10.5-3.8-12.2-9H4.5v5.7C8.1 41.1 15.5 46 24 46z"/><path fill="#FBBC05" d="M11.8 28.3c-.4-1.3-.7-2.8-.7-4.3s.3-2.9.7-4.3V14H4.5C3 17 2.1 20.4 2.1 24s.9 7 2.4 10l7.3-5.7z"/><path fill="#EA4335" d="M24 10.7c3.2 0 6.1 1.1 8.4 3.3l6.3-6.3C34.9 4.2 29.9 2 24 2 15.5 2 8.1 6.9 4.5 14l7.3 5.7c1.7-5.2 6.5-9 12.2-9z"/></svg>';
   const GROUPS = { google: { title: 'Google', short: 'Google', info: 'GA4 · Search · AdSense', color: '#4285F4' } };
@@ -225,7 +227,7 @@
   $('#refresh').addEventListener('click', () => {
     const b = $('#refresh');
     b.classList.add('spin'); setTimeout(() => b.classList.remove('spin'), 700);
-    OWN.clear(); GA.clear(); GSC.clear(); REP.clear(); ADS.clear(); TOOLS.clear(); COMM.clear(); USERS.clear(); GAMES.clear(); ADMAVEN.clear(); NET.clear(); route();
+    OWN.clear(); GA.clear(); GSC.clear(); REP.clear(); if (window.GROWTH) GROWTH.clear(); ADS.clear(); TOOLS.clear(); COMM.clear(); USERS.clear(); GAMES.clear(); ADMAVEN.clear(); NET.clear(); route();
   });
 
   // ---------- account + theme ----------
