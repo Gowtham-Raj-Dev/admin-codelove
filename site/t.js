@@ -280,7 +280,8 @@
     inc(['t', 'c']);
     inc(['p', key(curPath), 'c']);
     inc(['clk', key(curPath.slice(0, 80) + ' :: ' + label)]);
-    flushSoon();
+    if (label.indexOf('Play · ') === 0) { clearTimeout(timer); timer = setTimeout(function () { flush(false); }, 350); }
+    else flushSoon();
   }, { capture: true, passive: true });
 
   // ---- signed-in people ----

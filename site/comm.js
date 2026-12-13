@@ -218,9 +218,11 @@
         if (uiState.status === 'pinned' && !m.pinned) return false;
         else if (uiState.status !== 'all' && uiState.status !== 'pinned' && m.status !== uiState.status) return false;
       }
-      if (uiState.cat !== 'all' && m.category !== uiState.cat) return false;
+      if (uiState.cat === 'rated') {
+        if (!/^★[1-5]\b/.test(m.topic || '')) return false;
+      } else if (uiState.cat !== 'all' && m.category !== uiState.cat) return false;
       if (q) {
-        const hay = `${m.site} ${nameOf(m.site)} ${m.name} ${m.topic} ${m.message} ${m.reply}`.toLowerCase();
+        const hay = `${m.site} ${nameOf(m.site)} ${m.name} ${m.topic} ${m.page} ${m.message} ${m.reply}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
@@ -276,7 +278,7 @@
       ['pinned', 'Pinned', counts.pinned],
       ['hidden', 'Hidden', counts.hidden],
     ];
-    const catTabs = [['all', 'All types'], ['feedback', 'Feedback'], ['suggestion', 'Suggestion'], ['bug', 'Bug'], ['question', 'Question']];
+    const catTabs = [['all', 'All types'], ['rated', '★ Rated'], ['feedback', 'Feedback'], ['suggestion', 'Suggestion'], ['bug', 'Bug'], ['question', 'Question']];
 
     const filtersBar = `
       <section class="card comm-toolbar">
@@ -316,13 +318,22 @@
     const thread = repliesMap.get(m.id);
     const totalReplies = Math.max(m.replyCount || 0, thread ? thread.list.length : 0, m.reply ? 1 : 0);
 
+    const starMatch = (m.topic || '').match(/^★([1-5])(?:\s*·\s*(.*))?$/);
+    const topicBadge = starMatch
+      ? `<span class="comm-badge comm-star">${'★'.repeat(Number(starMatch[1]))} ${starMatch[1]}/5</span>${starMatch[2] ? `<span class="comm-badge comm-topic">${esc(starMatch[2])}</span>` : ''}`
+      : (m.topic ? `<span class="comm-badge comm-topic">${esc(m.topic)}</span>` : '');
+    const liveItemUrl = m.page && /^\/(game|play)\//.test(m.page)
+      ? `https://${m.site}${m.page}#game-reviews`
+      : siteCommunityUrl(m.site);
+    const liveItemLabel = m.page && /^\/(game|play)\//.test(m.page) ? 'Open game page ↗' : `View on ${m.site} ↗`;
+
     return `
       <article class="card comm-card${m.hidden ? ' is-hidden' : ''}${m.pinned ? ' is-pinned' : ''}" data-id="${esc(m.id)}">
         <div class="comm-head">
           <div class="comm-meta">
             <a class="comm-site-tag" href="${CL.link({ src: 'comm', tab: 'overview', site: m.site })}" title="Filter to ${esc(m.site)}">${favicon(m.site)}<span>${esc(nameOf(m.site))}</span></a>
             <span class="comm-badge ${cat.cls}">${esc(cat.label)}</span>
-            ${m.topic ? `<span class="comm-badge comm-topic">${esc(m.topic)}</span>` : ''}
+            ${topicBadge}
             <span class="comm-badge ${st.cls}">${esc(st.label)}</span>
             ${m.pinned ? '<span class="comm-badge comm-pin">Pinned</span>' : ''}
             ${m.deletedByOwner ? '<span class="comm-badge comm-hid">Deleted by user</span>' : m.hidden ? '<span class="comm-badge comm-hid">Hidden</span>' : ''}
@@ -341,7 +352,7 @@
           <b>${esc(m.name)}</b>
           <span class="note" title="${esc(exactTime(m.createdMs))}">${esc(relTime(m.createdMs))}</span>
           ${m.page ? `<span class="note">· from <code>${esc(m.page)}</code></span>` : ''}
-          <a class="note comm-ext-sm" href="${esc(siteCommunityUrl(m.site))}" target="_blank" rel="noopener">View on ${esc(m.site)} ↗</a>
+          <a class="note comm-ext-sm" href="${esc(liveItemUrl)}" target="_blank" rel="noopener">${esc(liveItemLabel)}</a>
         </div>
 
         <div class="comm-body">${esc(m.message)}</div>

@@ -19,8 +19,8 @@
   /** Day the Play buttons started reporting their platform. */
   const SINCE = ADMIN.gameTrackingSince || '2026-12-06';
   const P = {
-    pg: { name: 'Playgama', color: '#22c55e', dash: 'https://playgama.com/partners', games: 'Playgama catalog' },
-    gm: { name: 'GameMonetize', color: '#8b5cf6', dash: 'https://gamemonetize.com/account/', games: 'GameMonetize games' },
+    pg: { name: 'Playgama', color: '#22c55e', dash: 'https://widgets.playgama.com/account/games', games: 'Playgama catalog' },
+    gm: { name: 'GameMonetize', color: '#8b5cf6', dash: 'https://gamemonetize.com/account/reportspublisher.php', games: 'GameMonetize games' },
   };
   const usd = (v) => '$' + (Number(v) || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: v && v < 1 ? 3 : 2 });
   const per1k = (rev, plays) => (plays ? (rev / plays) * 1000 : 0);
@@ -231,10 +231,10 @@
           </form>
         </section>
         <section class="card">
-          <div class="card-head"><h2>Where to find the numbers</h2></div>
+          <div class="card-head"><h2>Where to find the numbers</h2><a class="link-btn" href="#/games/portals">Open Partner Portals</a></div>
           <ol class="gm-steps">
-            <li><b>Playgama:</b> partner dashboard → statistics / earnings for the day. <a href="${P.pg.dash}" target="_blank" rel="noopener">Open ${icon('ext')}</a></li>
-            <li><b>GameMonetize:</b> Publisher → <b>Reports</b> → that day's revenue for voltarc.codelove.in. <a href="${P.gm.dash}" target="_blank" rel="noopener">Open ${icon('ext')}</a></li>
+            <li><b>Playgama:</b> <a href="${P.pg.dash}" target="_blank" rel="noopener">widgets.playgama.com/account/games ${icon('ext')}</a> (embedded inside <a href="#/games/portals">Partner Portals</a>).</li>
+            <li><b>GameMonetize:</b> <a href="${P.gm.dash}" target="_blank" rel="noopener">Publisher → Reports ${icon('ext')}</a> — check that <code>voltarc.codelove.in</code> is Approved under GameMonetize → Websites.</li>
             <li>Leave a box empty to keep what is saved for that platform. Type 0 for a day with no earnings.</li>
           </ol>
         </section>
@@ -274,6 +274,192 @@
     $('.tbl', app).addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (!b) return; form.d.value = b.dataset.d; fill(); form.scrollIntoView({ behavior: 'smooth', block: 'center' }); form.pg.focus(); });
   }
 
+  // ---------- Partner Portals (embedded Playgama & GameMonetize dashboards) ----------
+  async function viewPortals(alive) {
+    const tToday = istToday();
+    const weekStart = addDays(tToday, -6);
+    await loadDays(weekStart, tToday);
+    if (!alive()) return;
+    const p7 = plays(weekStart, tToday);
+    const p1 = plays(tToday, tToday);
+
+    const portals = [
+      {
+        id: 'pg',
+        name: 'Playgama Partner Games',
+        url: P.pg.dash,
+        badge: `${num(p7.pg)} plays (7d) · ${num(p1.pg)} today`,
+        note: 'Playgama widget dashboard embeds directly below. Log in with your Playgama partner account if prompted.',
+      },
+      {
+        id: 'gm',
+        name: 'GameMonetize Publisher Reports',
+        url: P.gm.dash,
+        badge: `${num(p7.gm)} plays (7d) · ${num(p1.gm)} today`,
+        note: 'GameMonetize requires voltarc.codelove.in to be Added & Approved under Websites and may block embedded cookies in strict browsers — use Open in New Tab if the frame stays blank.',
+      },
+    ];
+
+    paint(`
+      ${pageHead(EYEBROW, 'Partner portals', `Embedded Playgama & GameMonetize publisher consoles paired with VOLTARC click counts (${rangeText(weekStart, tToday)}).`)}
+      <div class="grid two gm-portal-stats">
+        ${portals.map((pt) => `
+          <section class="card gm-card" style="--pc:${P[pt.id].color}">
+            <div class="card-head">
+              <h2><span class="gm-src"><i style="background:${P[pt.id].color}"></i>${esc(pt.name)}</span></h2>
+              <span class="muted">${esc(pt.badge)}</span>
+            </div>
+            <p class="note gm-portal-note">${esc(pt.note)}</p>
+            <div class="gm-portal-actions">
+              <button type="button" class="btn ${pt.id === 'pg' ? 'primary' : ''}" data-portal-tab="${pt.id}">View Embedded</button>
+              <a class="btn" href="${esc(pt.url)}" target="_blank" rel="noopener">Open in New Tab ${icon('ext')}</a>
+            </div>
+          </section>`).join('')}
+      </div>
+
+      <section class="card gm-portal-stage">
+        <div class="card-head">
+          <div class="gm-portal-tabs" role="tablist">
+            <button type="button" class="chip active" data-portal-tab="pg">Playgama · widgets.playgama.com</button>
+            <button type="button" class="chip" data-portal-tab="gm">GameMonetize · reportspublisher.php</button>
+            <button type="button" class="chip" data-portal-tab="both">Side by Side</button>
+          </div>
+          <div class="gm-portal-ext-links">
+            <a class="link-btn" href="https://${HOST}/ads.txt" target="_blank" rel="noopener">Verify ads.txt ${icon('ext')}</a>
+          </div>
+        </div>
+        <div class="gm-portal-frames" data-mode="pg">
+          <div class="gm-portal-pane" data-pane="pg">
+            <div class="gm-portal-bar">
+              <span><b>Playgama:</b> <code>${esc(P.pg.dash)}</code></span>
+              <a href="${esc(P.pg.dash)}" target="_blank" rel="noopener">Open ${icon('ext')}</a>
+            </div>
+            <iframe class="gm-portal-frame" src="${esc(P.pg.dash)}" title="Playgama Partner Games" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allow="fullscreen; storage-access"></iframe>
+          </div>
+          <div class="gm-portal-pane" data-pane="gm" hidden>
+            <div class="gm-portal-bar">
+              <span><b>GameMonetize:</b> <code>${esc(P.gm.dash)}</code></span>
+              <a href="${esc(P.gm.dash)}" target="_blank" rel="noopener">Open Reports ${icon('ext')}</a>
+            </div>
+            <iframe class="gm-portal-frame" src="${esc(P.gm.dash)}" title="GameMonetize Publisher Reports" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allow="fullscreen; storage-access"></iframe>
+          </div>
+        </div>
+        <div class="gm-portal-checklist">
+          <b>Live attribution checklist for voltarc.codelove.in:</b>
+          <span>1) GameMonetize embeds append <code>?gamedomain=voltarc.codelove.in</code> and pass full <code>referrerPolicy="no-referrer-when-downgrade"</code> + <code>storage-access</code>.</span>
+          <span>2) <code>voltarc.codelove.in/ads.txt</code> publishes both GameMonetize publisher IDs.</span>
+          <span>3) Make sure <b>voltarc.codelove.in</b> is Added &amp; Approved inside your GameMonetize → <b>Websites</b> list and test with ad-blockers off so <code>api.gamemonetize.com/sdk.js</code> fires <code>event.php</code>.</span>
+        </div>
+      </section>`);
+
+    const wrap = $('.gm-portal-frames', app);
+    const tabs = $$('[data-portal-tab]', app);
+    const panes = $$('.gm-portal-pane', app);
+    function selectPortal(mode) {
+      tabs.forEach((b) => b.classList.toggle('active', b.dataset.portalTab === mode));
+      if (wrap) wrap.dataset.mode = mode;
+      panes.forEach((p) => {
+        p.hidden = mode !== 'both' && p.dataset.pane !== mode;
+      });
+    }
+    tabs.forEach((b) => b.addEventListener('click', () => selectPortal(b.dataset.portalTab)));
+  }
+
+  // ---------- Game Ratings, Likes & Public Comments (#/games/reviews) ----------
+  async function viewReviews(alive) {
+    const snap = await OWN.db().collection('community').where('site', '==', HOST).where('hidden', '==', false).get();
+    if (!alive()) return;
+    const docs = [];
+    snap.forEach((doc) => {
+      const d = doc.data() || {};
+      const topic = String(d.topic || '');
+      const sm = topic.match(/^★([1-5])(?:\s*·\s*(.*))?$/);
+      const ms = d.createdAt && typeof d.createdAt.toMillis === 'function' ? d.createdAt.toMillis() : 0;
+      docs.push({
+        id: doc.id,
+        name: String(d.name || 'Player'),
+        category: String(d.category || 'feedback'),
+        topic,
+        rating: sm ? Number(sm[1]) : 0,
+        gameTitle: sm && sm[2] ? sm[2] : (d.page || 'General'),
+        page: String(d.page || ''),
+        message: String(d.message || ''),
+        votes: Number(d.votes || 0),
+        replyCount: Number(d.replyCount || 0) + (d.reply ? 1 : 0),
+        status: String(d.status || 'open'),
+        createdMs: ms,
+      });
+    });
+    docs.sort((a, b) => b.createdMs - a.createdMs);
+
+    const ratedDocs = docs.filter((x) => x.rating >= 1);
+    const avgStar = ratedDocs.length ? (ratedDocs.reduce((s, x) => s + x.rating, 0) / ratedDocs.length) : 0;
+    const totalLikes = docs.reduce((s, x) => s + x.votes + (x.rating >= 4 ? 1 : 0), 0);
+    const openCount = docs.filter((x) => x.status === 'open' && x.replyCount === 0).length;
+
+    const byGame = new Map();
+    for (const d of docs) {
+      const key = d.page || '(General VOLTARC)';
+      let g = byGame.get(key);
+      if (!g) {
+        g = { page: key, title: d.gameTitle, ratings: 0, stars: 0, comments: 0, likes: 0, replies: 0, lastMs: 0 };
+        byGame.set(key, g);
+      }
+      g.comments++;
+      g.likes += d.votes + (d.rating >= 4 ? 1 : 0);
+      g.replies += d.replyCount;
+      if (d.rating >= 1) { g.ratings++; g.stars += d.rating; }
+      if (d.createdMs > g.lastMs) g.lastMs = d.createdMs;
+    }
+    const gameRows = Array.from(byGame.values()).map((g) => ({
+      ...g,
+      avg: g.ratings ? g.stars / g.ratings : 0,
+    }));
+
+    paint(`
+      ${pageHead(EYEBROW, 'Ratings, likes & comments', 'Every 1–5★ game rating, like, player comment, and public reply posted on voltarc.codelove.in.')}
+      <div class="ph-actions gm-rev-bar">
+        <a class="btn primary" href="${CL.link({ src: 'comm', tab: 'overview', site: HOST })}">${icon('chat')}Reply &amp; Moderate in Community</a>
+        <a class="btn" href="https://${HOST}/" target="_blank" rel="noopener">Open VOLTARC ${icon('ext')}</a>
+      </div>
+      <div class="stat-row">
+        <div class="stat"><div class="stat-label">Average rating</div><div class="stat-value">${ratedDocs.length ? `★ ${avgStar.toFixed(1)}` : '—'}</div><div class="stat-sub">${num(ratedDocs.length)} star ratings</div></div>
+        <div class="stat"><div class="stat-label">Total likes</div><div class="stat-value">${num(totalLikes)}</div><div class="stat-sub">Game &amp; helpful likes</div></div>
+        <div class="stat"><div class="stat-label">Comments</div><div class="stat-value">${num(docs.length)}</div><div class="stat-sub">${num(openCount)} awaiting author reply</div></div>
+        <div class="stat"><div class="stat-label">Games reviewed</div><div class="stat-value">${num(gameRows.length)}</div><div class="stat-sub">Unique game pages</div></div>
+      </div>
+      <section class="card">
+        <div class="card-head"><h2>Games by ratings &amp; activity</h2><span class="muted">${num(gameRows.length)}</span></div>
+        ${gameRows.length ? '<div class="tbl gm-rev-games"></div>' : '<div class="empty">No game ratings or comments yet. Post the first one on any voltarc.codelove.in game page!</div>'}
+      </section>
+      <section class="card">
+        <div class="card-head"><h2>Latest comments &amp; ratings</h2><a class="link-btn" href="${CL.link({ src: 'comm', tab: 'overview', site: HOST })}">Reply as Author →</a></div>
+        ${docs.length ? '<div class="tbl gm-rev-recent"></div>' : '<div class="empty">No comments recorded yet.</div>'}
+      </section>`);
+
+    if (gameRows.length) {
+      table($('.gm-rev-games', app), [
+        { key: 'title', label: 'Game', html: (r) => r.page.startsWith('/') ? `<a href="https://${HOST}${esc(r.page)}#game-reviews" target="_blank" rel="noopener">${esc(r.title)} ${icon('ext')}</a><div class="note"><code>${esc(r.page)}</code></div>` : esc(r.title) },
+        { key: 'avg', label: 'Avg ★', num: true, fmt: (v) => v ? `★ ${v.toFixed(1)}` : '—' },
+        { key: 'ratings', label: 'Ratings', num: true, fmt: num },
+        { key: 'likes', label: 'Likes ♥', num: true, fmt: num },
+        { key: 'comments', label: 'Comments', num: true, fmt: num },
+        { key: 'replies', label: 'Replies', num: true, fmt: num },
+      ], gameRows, { sort: 'comments', pageSize: 25 });
+    }
+    if (docs.length) {
+      table($('.gm-rev-recent', app), [
+        { key: 'gameTitle', label: 'Game', html: (r) => r.page.startsWith('/') ? `<a href="https://${HOST}${esc(r.page)}#game-reviews" target="_blank" rel="noopener">${esc(r.gameTitle)}</a>` : esc(r.gameTitle) },
+        { key: 'name', label: 'Player', fmt: esc },
+        { key: 'rating', label: 'Rating', num: true, fmt: (v) => v ? '★'.repeat(v) : '—' },
+        { key: 'message', label: 'Comment', html: (r) => `<span>${esc(r.message.slice(0, 140))}${r.message.length > 140 ? '…' : ''}</span>` },
+        { key: 'votes', label: 'Likes', num: true, fmt: num },
+        { key: 'replyCount', label: 'Replies', num: true, fmt: num },
+        { key: 'id', label: 'Action', html: (r) => `<a class="btn sm" href="${CL.link({ src: 'comm', tab: 'overview', site: HOST })}">Reply</a>` },
+      ], docs, { sort: 'createdMs', pageSize: 30 });
+    }
+  }
+
   // ---------- route ----------
   async function route({ R, alive, tab }) {
     OWN.init();
@@ -287,6 +473,8 @@
       if (tab === 'entry') await viewEntry(alive);
       else if (tab === 'top') await viewTop(R, alive);
       else if (tab === 'new') await viewNew(R, alive);
+      else if (tab === 'reviews') await viewReviews(alive);
+      else if (tab === 'portals') await viewPortals(alive);
       else await viewOverview(R, alive);
     } catch (e) {
       if (!alive()) return;

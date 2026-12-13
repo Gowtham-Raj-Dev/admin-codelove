@@ -25,7 +25,7 @@
     { src: 'gsc', group: 'google', tabLabel: 'Google Search', title: 'Google Search', ic: 'search', items: [['overview', 'Keywords', 'key'], ['pages', 'Pages', 'pages'], ['index', 'Index status', 'task'], ['missing', 'Not showing', 'eyeoff']] },
     { src: 'ads', group: 'google', tabLabel: 'AdSense', title: 'AdSense', ic: 'coin', items: [['overview', 'Overview', 'overview'], ['sites', 'Sites & approval', 'verified'], ['setup', 'Setup', 'setup']] },
     { src: 'am', tabLabel: 'Ads', title: 'Ads', ic: 'trend', items: [['overview', 'All ads', 'overview'], ['daily', 'Daily revenue', 'report'], ['admaven', 'AdMaven', 'coin'], ['adsterra', 'Adsterra', 'coin'], ['impact', 'Before vs after ads', 'trend'], ['countries', 'Countries', 'globe'], ['setup', 'Setup', 'setup']] },
-    { src: 'gm', tabLabel: 'Games', title: 'Game Revenue', ic: 'game', items: [['overview', 'Overview', 'overview'], ['top', 'Most played', 'trend'], ['new', 'New games', 'addlink'], ['entry', 'Enter revenue', 'coin']] },
+    { src: 'gm', tabLabel: 'Games', title: 'Game Revenue', ic: 'game', items: [['overview', 'Overview', 'overview'], ['top', 'Most played', 'trend'], ['new', 'New games', 'addlink'], ['reviews', 'Ratings & comments', 'chat'], ['entry', 'Enter revenue', 'coin'], ['portals', 'Partner portals', 'ext']] },
     { src: 'tools', tabLabel: 'Tools', title: 'Tools', ic: 'tool', items: [['overview', 'Site health', 'health'], ['uptime', 'Uptime', 'uptime'], ['checker', 'Page checker', 'fact'], ['broken', 'Broken links', 'linkoff'], ['ranks', 'Rank tracker', 'trend'], ['speed', 'PageSpeed', 'gauge'], ['utm', 'UTM link builder', 'addlink'], ['links', 'Quick links', 'bookmarks']] },
     { src: 'net', tabLabel: 'Network', title: 'Network & Floater', ic: 'globe', items: [['overview', 'Floater & Footer', 'globe'], ['sites', 'Login Sites', 'person'], ['embed', 'Embed & Guide', 'code']] },
   ];
@@ -62,7 +62,7 @@
     else if (src === 'rep') { for (const t of ['daily', 'history', 'view', 'compare']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'growth') { for (const t of ['opportunities', 'models', 'weekly', 'recommendations']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'usr') { for (const t of ['emails', 'regular', 'searches']) if (path.startsWith('/' + t)) tab = t; }
-    else if (src === 'gm') { for (const t of ['top', 'new', 'entry']) if (path.startsWith('/' + t)) tab = t; }
+    else if (src === 'gm') { for (const t of ['top', 'new', 'reviews', 'entry', 'portals']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'am') { for (const t of ['countries', 'setup', 'impact', 'admaven', 'adsterra', 'daily']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'net') { for (const t of ['sites', 'embed']) if (path.startsWith('/' + t)) tab = t; }
     if (site) site = site.toLowerCase().replace(/[^a-z0-9.-]/g, '') || null;
@@ -161,7 +161,7 @@
     const adsOther = state.src === 'ads' && state.tab !== 'overview';
     const tools = state.src === 'tools', toolsNoSite = tools && !['overview', 'speed', 'checker', 'broken', 'ranks'].includes(state.tab);
     const commSites = state.src === 'comm' && state.tab === 'sites';
-    const gmEntry = state.src === 'gm' && state.tab === 'entry';
+    const gmEntry = state.src === 'gm' && (state.tab === 'entry' || state.tab === 'portals' || state.tab === 'reviews');
     const ownDaily = state.src === 'own' && state.tab === 'daily';
     const amSetup = state.src === 'am' && (state.tab === 'setup' || state.tab === 'impact' || state.tab === 'daily'); // Daily revenue has its own From/To on the page
     const netSites = state.src === 'net' && state.tab === 'sites';
