@@ -275,10 +275,21 @@
   }
 
   // ---------- Partner & Analysis Portals (#/games/portals) ----------
-  const PORTALS_KEY = 'cl_analysis_portals_v1';
+  const PORTALS_KEY = 'cl_analysis_portals_v2';
+  const BLOCKS_IFRAME_RE = /(gamemonetize\.com|widgets\.playgama\.com|playgama\.com|analytics\.google\.com|search\.google\.com|adsense\.google\.com|dash\.cloudflare\.com|admaven\.com|publishers\.adsterra\.com)/i;
   const DEFAULT_PORTALS = [
-    { id: 'pg', name: 'Playgama Partner Games', url: P.pg.dash, color: '#22c55e', note: 'Playgama partner widget & games console.' },
-    { id: 'gm', name: 'GameMonetize Publisher Reports', url: P.gm.dash, color: '#8b5cf6', note: 'Publisher reports (open in App Window if Cloudflare blocks framing).' },
+    { id: 'pg', name: 'Playgama Partner Games', url: P.pg.dash, color: '#22c55e', mode: 'window', links: [['Games Widget', 'https://widgets.playgama.com/account/games'], ['Partner Portal', 'https://playgama.com/partners']] },
+    { id: 'gm', name: 'GameMonetize Reports', url: P.gm.dash, color: '#8b5cf6', mode: 'window', links: [['Publisher Reports', 'https://gamemonetize.com/account/reportspublisher.php'], ['My Websites', 'https://gamemonetize.com/account/sites.php'], ['Account Home', 'https://gamemonetize.com/account/']] },
+    { id: 'ga', name: 'Google Analytics', url: 'https://analytics.google.com/', color: '#f59e0b', mode: 'window' },
+    { id: 'gsc', name: 'Search Console', url: 'https://search.google.com/search-console', color: '#3b82f6', mode: 'window' },
+    { id: 'ads', name: 'Google AdSense', url: 'https://www.google.com/adsense/', color: '#ef4444', mode: 'window' },
+  ];
+  const PORTAL_PRESETS = [
+    { name: 'Looker Studio Embed', url: 'https://lookerstudio.google.com/embed/reporting/', color: '#3b82f6', mode: 'embed' },
+    { name: 'Playgama Games', url: 'https://widgets.playgama.com/account/games', color: '#22c55e', mode: 'window' },
+    { name: 'GameMonetize Reports', url: 'https://gamemonetize.com/account/reportspublisher.php', color: '#8b5cf6', mode: 'window' },
+    { name: 'Google Analytics', url: 'https://analytics.google.com/', color: '#f59e0b', mode: 'window' },
+    { name: 'Search Console', url: 'https://search.google.com/search-console', color: '#3b82f6', mode: 'window' },
   ];
 
   function normalizeEmbedUrl(raw) {
@@ -286,13 +297,24 @@
     if (!/^https?:\/\//i.test(s)) return '';
     try {
       const u = new URL(s);
-      // Convert Looker Studio / Data Studio share URLs into their embed URL automatically.
+      // Convert Looker Studio share links to /embed/reporting/... automatically.
       if (/lookerstudio\.google\.com|datastudio\.google\.com/i.test(u.hostname) && /^\/reporting\//i.test(u.pathname) && !/^\/embed\//i.test(u.pathname)) {
         u.pathname = '/embed' + u.pathname;
       }
       return u.toString();
     } catch {
       return '';
+    }
+  }
+
+  function detectPortalMode(url, requested) {
+    if (requested === 'embed' || requested === 'window') return requested;
+    try {
+      const u = new URL(url);
+      if (BLOCKS_IFRAME_RE.test(u.hostname)) return 'window';
+      return 'embed';
+    } catch {
+      return 'window';
     }
   }
 
@@ -307,8 +329,12 @@
       if (doc.exists) {
         const list = doc.data()?.users;
         if (Array.isArray(list) && list.length) {
-          try { localStorage.setItem(PORTALS_KEY, JSON.stringify(list)); } catch { /* ignore */ }
-          return list;
+          const normalized = list.map((it) => ({
+            ...it,
+            mode: it.mode || detectPortalMode(it.url, 'auto'),
+          }));
+          try { localStorage.setItem(PORTALS_KEY, JSON.stringify(normalized)); } catch { /* ignore */ }
+          return normalized;
         }
       }
     } catch { /* fallback to local */ }
@@ -326,15 +352,69 @@
     const todayD = istToday();
     const tToday = iso(todayD);
     const weekStart = iso(addDays(todayD, -6));
-    const [portals] = await Promise.all([loadPortalsConfig(), loadDays(weekStart, tToday)]);
+    const [portals, revMap] = await Promise.all([loadPortalsConfig(), loadRevenue(), loadDays(weekStart, tToday)]);
     if (!alive()) return;
     const p7 = plays(weekStart, tToday);
     const p1 = plays(tToday, tToday);
+    const r7 = revenue(weekStart, tToday);
+    const rToday = revMap[tToday] || { pg: 0, gm: 0 };
+
+    const topGames = p7.games
+      .slice()
+      .sort((a, b) => b.plays - a.plays)
+      .slice(0, 12);
 
     let activeId = portals[0]?.id || 'pg';
     let compareId = portals[1]?.id || portals[0]?.id || 'pg';
     let mode = 'single'; // 'single' | 'both'
     let editingId = null;
+    const forceFrame = {}; // id -> boolean (when user explicitly tests framing a window-mode portal)
+
+    function portalPanelHtml(pt) {
+      const effectiveMode = forceFrame[pt.id] ? 'embed' : detectPortalMode(pt.url, pt.mode);
+      const isWindow = effectiveMode === 'window';
+      const quickLinks = Array.isArray(pt.links) ? pt.links : [];
+      const hostHint = (() => { try { return new URL(pt.url).hostname; } catch { return ''; } })();
+      const isIframeSensitive = BLOCKS_IFRAME_RE.test(hostHint);
+
+      return `
+        <div class="gm-portal-pane">
+          <div class="gm-portal-bar">
+            <span class="gm-portal-bar-url"><i class="gm-dot" style="background:${esc(pt.color || '#3b82f6')}"></i><b>${esc(pt.name)}</b> <code>${esc(pt.url)}</code></span>
+            <div class="gm-portal-bar-acts">
+              <button type="button" class="btn sm" data-portal-toggle-frame="${esc(pt.id)}">${forceFrame[pt.id] ? 'Switch to Launcher' : (isWindow ? 'Try Embed Frame' : 'Switch to Launcher')}</button>
+              ${!isWindow ? `<button type="button" class="btn sm" data-portal-reload="${esc(pt.id)}">Reload</button>` : ''}
+              <button type="button" class="btn sm primary" data-portal-win="${esc(pt.url)}">Open Console Window ${icon('ext')}</button>
+            </div>
+          </div>
+          ${isWindow ? `
+            <div class="gm-portal-launch-body">
+              <div class="gm-portal-launch-info">
+                <div class="gm-portal-launch-badge"><i class="gm-dot" style="background:${esc(pt.color || '#3b82f6')}"></i><span>${isIframeSensitive ? 'Protected Login Console (X-Frame / Cloudflare Guard)' : 'App Window Portal'}</span></div>
+                <h3>${esc(pt.name)}</h3>
+                <p class="note">${isIframeSensitive
+                  ? `${esc(hostHint)} blocks third-party cookies / iframes inside external dashboards. Launch it in a docked App Window so your logged-in Playgama, GameMonetize, or Google session works reliably without "refused to connect" errors.`
+                  : 'Open in a dedicated clean dashboard window, or switch this portal to Live Iframe Embed if your URL allows embedding.'}</p>
+                <div class="gm-portal-launch-btns">
+                  <button type="button" class="btn primary" data-portal-win="${esc(pt.url)}">Launch ${esc(pt.name)} Window ${icon('ext')}</button>
+                  <a class="btn" href="${esc(pt.url)}" target="_blank" rel="noopener">Open in New Tab ${icon('ext')}</a>
+                  ${quickLinks.map(([lbl, href]) => `<a class="btn" href="${esc(href)}" target="_blank" rel="noopener">${esc(lbl)} ${icon('ext')}</a>`).join('')}
+                </div>
+              </div>
+              <div class="gm-portal-launch-metrics">
+                <div class="gm-portal-mini"><span>VOLTARC 7-day plays</span><b>${num(pt.id === 'gm' ? p7.gm : pt.id === 'pg' ? p7.pg : (p7.pg + p7.gm))}</b></div>
+                <div class="gm-portal-mini"><span>Today's tracked plays</span><b>${num(pt.id === 'gm' ? p1.gm : pt.id === 'pg' ? p1.pg : (p1.pg + p1.gm))}</b></div>
+                <div class="gm-portal-mini"><span>7-day logged revenue</span><b>${usd(pt.id === 'gm' ? r7.gm : pt.id === 'pg' ? r7.pg : (r7.pg + r7.gm))}</b></div>
+              </div>
+            </div>
+          ` : `
+            <iframe class="gm-portal-frame" id="frame_${esc(pt.id)}" src="${esc(pt.url)}" title="${esc(pt.name)}" referrerpolicy="no-referrer-when-downgrade" allow="fullscreen; storage-access; clipboard-read; clipboard-write"></iframe>
+            <div class="gm-portal-embed-foot">
+              <span>Showing live embed for <code>${esc(hostHint || pt.url)}</code>. If the site blocks framing ("refused to connect"), click <b>Open Console Window</b> above.</span>
+            </div>
+          `}
+        </div>`;
+    }
 
     function renderPortalsView(statusMsg = '') {
       const active = portals.find((x) => x.id === activeId) || portals[0];
@@ -342,52 +422,42 @@
       const paneList = mode === 'both' && second && second.id !== active.id ? [active, second] : [active];
 
       paint(`
-        ${pageHead(EYEBROW, 'Partner & analysis portals', `Embed and switch between your analytics dashboards & partner consoles inside Admin (${rangeText(weekStart, tToday)}).`)}
+        ${pageHead(EYEBROW, 'Partner & analysis portals', `All-in-one partner metrics, quick revenue logging, and unified analysis portals (${rangeText(weekStart, tToday)}).`)}
 
         <div class="grid two gm-portal-stats">
           <section class="card gm-card" style="--pc:${P.pg.color}">
             <div class="card-head">
-              <h2><span class="gm-src"><i style="background:${P.pg.color}"></i>Playgama tracked plays</span></h2>
-              <span class="muted">${num(p1.pg)} today</span>
+              <h2><span class="gm-src"><i style="background:${P.pg.color}"></i>Playgama · VOLTARC</span></h2>
+              <span class="muted">${num(p1.pg)} plays today</span>
             </div>
-            <div class="gm-big"><span class="gm-big-v">${num(p7.pg)}</span><span class="gm-big-l">7-day Play clicks</span></div>
+            <div class="gm-big"><span class="gm-big-v">${num(p7.pg)}</span><span class="gm-big-l">7-day plays · ${usd(r7.pg)} rev</span></div>
           </section>
           <section class="card gm-card" style="--pc:${P.gm.color}">
             <div class="card-head">
-              <h2><span class="gm-src"><i style="background:${P.gm.color}"></i>GameMonetize tracked plays</span></h2>
-              <span class="muted">${num(p1.gm)} today</span>
+              <h2><span class="gm-src"><i style="background:${P.gm.color}"></i>GameMonetize · VOLTARC</span></h2>
+              <span class="muted">${num(p1.gm)} plays today</span>
             </div>
-            <div class="gm-big"><span class="gm-big-v">${num(p7.gm)}</span><span class="gm-big-l">7-day Play clicks</span></div>
+            <div class="gm-big"><span class="gm-big-v">${num(p7.gm)}</span><span class="gm-big-l">7-day plays · ${usd(r7.gm)} rev</span></div>
           </section>
         </div>
 
         <section class="card gm-portal-manager">
           <div class="card-head">
-            <h2>${editingId ? 'Edit embed URL' : 'Set embed / analysis portal URL'}</h2>
-            ${statusMsg ? `<span class="note gm-portal-status">${esc(statusMsg)}</span>` : '<span class="muted">Synced across devices</span>'}
+            <h2>Quick log today's partner revenue (${esc(CL.fmtDate(tToday))})</h2>
+            <span class="note gm-rev-inline-msg" role="status"></span>
           </div>
-          <form class="gm-portal-form" id="portalForm">
+          <form class="gm-portal-form" id="portalRevForm">
             <label>
-              <span>Portal Name</span>
-              <input type="text" name="name" maxlength="50" required placeholder="e.g. Looker Studio SEO / Playgama / Custom Dashboard">
-            </label>
-            <label class="grow">
-              <span>Embed / Dashboard URL (https://...)</span>
-              <input type="url" name="url" maxlength="500" required placeholder="https://lookerstudio.google.com/embed/reporting/... or any dashboard URL">
+              <span>Playgama Today ($)</span>
+              <input type="number" step="0.001" min="0" name="pg" value="${rToday.pg || ''}" placeholder="0.00">
             </label>
             <label>
-              <span>Color</span>
-              <select name="color">
-                <option value="#22c55e">Green</option>
-                <option value="#8b5cf6">Purple</option>
-                <option value="#3b82f6">Blue</option>
-                <option value="#f59e0b">Amber</option>
-                <option value="#ef4444">Red</option>
-              </select>
+              <span>GameMonetize Today ($)</span>
+              <input type="number" step="0.001" min="0" name="gm" value="${rToday.gm || ''}" placeholder="0.00">
             </label>
             <div class="gm-portal-form-btns">
-              <button type="submit" class="btn primary">${icon('check')}${editingId ? 'Update Portal' : 'Add & Embed'}</button>
-              ${editingId ? '<button type="button" class="btn" id="portalCancelEdit">Cancel</button>' : ''}
+              <button type="submit" class="btn primary">${icon('check')}Save Today's Numbers</button>
+              <a class="btn" href="#/games/entry">Full Revenue Log</a>
             </div>
           </form>
         </section>
@@ -410,39 +480,117 @@
           </div>
 
           <div class="gm-portal-frames" data-mode="${mode === 'both' && paneList.length > 1 ? 'both' : 'single'}">
-            ${paneList.map((pt) => `
-              <div class="gm-portal-pane">
-                <div class="gm-portal-bar">
-                  <span class="gm-portal-bar-url"><i class="gm-dot" style="background:${esc(pt.color || '#3b82f6')}"></i><b>${esc(pt.name)}:</b> <code>${esc(pt.url)}</code></span>
-                  <div class="gm-portal-bar-acts">
-                    <button type="button" class="btn sm" data-portal-reload="${esc(pt.id)}">Reload</button>
-                    <button type="button" class="btn sm" data-portal-win="${esc(pt.url)}">App Window</button>
-                    <a class="btn sm" href="${esc(pt.url)}" target="_blank" rel="noopener">New Tab ${icon('ext')}</a>
-                  </div>
-                </div>
-                <iframe class="gm-portal-frame" id="frame_${esc(pt.id)}" src="${esc(pt.url)}" title="${esc(pt.name)}" referrerpolicy="no-referrer-when-downgrade" allow="fullscreen; storage-access; clipboard-read; clipboard-write"></iframe>
-              </div>`).join('')}
+            ${paneList.map(portalPanelHtml).join('')}
           </div>
+        </section>
 
-          <div class="gm-portal-checklist">
-            <b>Note on external dashboards:</b>
-            <span>If a third-party site (like GameMonetize Cloudflare or Playgama login) shows a blank screen inside the frame due to strict browser cookie/iframe rules, click <b>App Window</b> above to launch it in a dedicated desktop panel, or paste a shareable embed link (e.g. Google Looker Studio, Plausible, Sheets Publish URL) in the box above.</span>
+        <section class="card gm-portal-manager">
+          <div class="card-head">
+            <h2>${editingId ? 'Edit analysis / embed URL' : 'Set embed / analysis portal URL'}</h2>
+            ${statusMsg ? `<span class="note gm-portal-status">${esc(statusMsg)}</span>` : '<span class="muted">Add Looker Studio embeds or custom analysis links</span>'}
           </div>
+          <div class="gm-portal-presets">
+            <span class="note">Quick add:</span>
+            ${PORTAL_PRESETS.map((pr, idx) => `<button type="button" class="chip" data-preset="${idx}">+ ${esc(pr.name)}</button>`).join('')}
+          </div>
+          <form class="gm-portal-form" id="portalForm">
+            <label>
+              <span>Portal Name</span>
+              <input type="text" name="name" maxlength="50" required placeholder="e.g. Looker Studio SEO / GA4 / Custom">
+            </label>
+            <label class="grow">
+              <span>Embed / Dashboard URL (https://...)</span>
+              <input type="url" name="url" maxlength="500" required placeholder="https://lookerstudio.google.com/embed/reporting/...">
+            </label>
+            <label>
+              <span>Open Mode</span>
+              <select name="mode">
+                <option value="auto">Smart Auto</option>
+                <option value="embed">Live Iframe Embed</option>
+                <option value="window">App Window Launcher</option>
+              </select>
+            </label>
+            <label>
+              <span>Color</span>
+              <select name="color">
+                <option value="#22c55e">Green</option>
+                <option value="#8b5cf6">Purple</option>
+                <option value="#3b82f6">Blue</option>
+                <option value="#f59e0b">Amber</option>
+                <option value="#ef4444">Red</option>
+              </select>
+            </label>
+            <div class="gm-portal-form-btns">
+              <button type="submit" class="btn primary">${icon('check')}${editingId ? 'Update Portal' : 'Add Portal'}</button>
+              ${editingId ? '<button type="button" class="btn" id="portalCancelEdit">Cancel</button>' : ''}
+            </div>
+          </form>
+        </section>
+
+        <section class="card">
+          <div class="card-head"><h2>Top played games on VOLTARC (7 days)</h2><a class="link-btn" href="#/games/top">All games →</a></div>
+          ${topGames.length ? '<div class="tbl gm-portal-top"></div>' : '<div class="empty">No game plays tracked in the last 7 days yet.</div>'}
         </section>`);
+
+      if (topGames.length) {
+        table($('.gm-portal-top', app), [
+          { key: 'slug', label: 'Game', html: (r) => `<a href="https://${HOST}/game/${esc(r.slug)}/" target="_blank" rel="noopener">${esc(r.slug)}</a>` },
+          { key: 'src', label: 'Platform', html: (r) => `<span class="gm-src"><i style="background:${P[r.src]?.color || '#888'}"></i>${esc(P[r.src]?.name || r.src)}</span>` },
+          { key: 'plays', label: 'Plays', num: true, fmt: num },
+        ], topGames, { sort: 'plays', pageSize: 12 });
+      }
+
+      const revForm = $('#portalRevForm', app);
+      revForm?.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const msg = $('.gm-rev-inline-msg', app);
+        const payload = { at: Date.now() };
+        for (const k of ['pg', 'gm']) {
+          if (revForm[k].value === '') continue;
+          const v = Math.round(Number(revForm[k].value) * 1000) / 1000;
+          if (!(v >= 0 && v < 100000)) { msg.textContent = 'Enter a valid amount (0 - 99,999).'; return; }
+          payload[k] = v;
+        }
+        msg.textContent = 'Saving…';
+        try {
+          await OWN.db().collection('gr').doc(tToday).set(payload, { merge: true });
+          revCache = null;
+          msg.textContent = 'Saved today’s earnings!';
+        } catch (err) {
+          msg.textContent = 'Save failed: ' + err.message;
+        }
+      });
 
       const form = $('#portalForm', app);
       const editItem = editingId ? portals.find((x) => x.id === editingId) : null;
       if (editItem) {
         form.name.value = editItem.name;
         form.url.value = editItem.url;
+        form.mode.value = editItem.mode || 'auto';
         form.color.value = editItem.color || '#3b82f6';
+        form.mode.dispatchEvent(new Event('change'));
         form.color.dispatchEvent(new Event('change'));
       }
+
+      $$('[data-preset]', app).forEach((b) => {
+        b.addEventListener('click', () => {
+          const pr = PORTAL_PRESETS[Number(b.dataset.preset)];
+          if (!pr || !form) return;
+          form.name.value = pr.name;
+          form.url.value = pr.url;
+          form.mode.value = pr.mode;
+          form.color.value = pr.color;
+          form.mode.dispatchEvent(new Event('change'));
+          form.color.dispatchEvent(new Event('change'));
+          form.url.focus();
+        });
+      });
 
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const name = form.name.value.trim().slice(0, 50);
         const url = normalizeEmbedUrl(form.url.value);
+        const chosenMode = detectPortalMode(url, form.mode.value);
         const color = form.color.value || '#3b82f6';
         if (!name || !url) {
           renderPortalsView('Enter a valid portal name and https:// URL.');
@@ -450,12 +598,12 @@
         }
         if (editingId) {
           const idx = portals.findIndex((x) => x.id === editingId);
-          if (idx >= 0) portals[idx] = { ...portals[idx], name, url, color };
+          if (idx >= 0) portals[idx] = { ...portals[idx], name, url, color, mode: chosenMode };
           activeId = editingId;
           editingId = null;
         } else {
           const id = 'p_' + Date.now().toString(36);
-          portals.push({ id, name, url, color, note: '' });
+          portals.push({ id, name, url, color, mode: chosenMode });
           activeId = id;
         }
         await savePortalsConfig(portals);
@@ -463,8 +611,7 @@
         renderPortalsView('Saved portal URL.');
       });
 
-      const cancelBtn = $('#portalCancelEdit', app);
-      if (cancelBtn) cancelBtn.addEventListener('click', () => { editingId = null; renderPortalsView(); });
+      $('#portalCancelEdit', app)?.addEventListener('click', () => { editingId = null; renderPortalsView(); });
 
       $$('[data-portal-select]', app).forEach((b) => {
         b.addEventListener('click', () => {
@@ -500,6 +647,14 @@
         await savePortalsConfig(portals);
         if (!alive()) return;
         renderPortalsView('Removed portal.');
+      });
+
+      $$('[data-portal-toggle-frame]', app).forEach((b) => {
+        b.addEventListener('click', () => {
+          const pid = b.dataset.portalToggleFrame;
+          forceFrame[pid] = !forceFrame[pid];
+          renderPortalsView();
+        });
       });
 
       $$('[data-portal-reload]', app).forEach((b) => {
