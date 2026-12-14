@@ -274,96 +274,249 @@
     $('.tbl', app).addEventListener('click', (e) => { const b = e.target.closest('[data-d]'); if (!b) return; form.d.value = b.dataset.d; fill(); form.scrollIntoView({ behavior: 'smooth', block: 'center' }); form.pg.focus(); });
   }
 
-  // ---------- Partner Portals (embedded Playgama & GameMonetize dashboards) ----------
+  // ---------- Partner & Analysis Portals (#/games/portals) ----------
+  const PORTALS_KEY = 'cl_analysis_portals_v1';
+  const DEFAULT_PORTALS = [
+    { id: 'pg', name: 'Playgama Partner Games', url: P.pg.dash, color: '#22c55e', note: 'Playgama partner widget & games console.' },
+    { id: 'gm', name: 'GameMonetize Publisher Reports', url: P.gm.dash, color: '#8b5cf6', note: 'Publisher reports (open in App Window if Cloudflare blocks framing).' },
+  ];
+
+  function normalizeEmbedUrl(raw) {
+    const s = String(raw || '').trim();
+    if (!/^https?:\/\//i.test(s)) return '';
+    try {
+      const u = new URL(s);
+      // Convert Looker Studio / Data Studio share URLs into their embed URL automatically.
+      if (/lookerstudio\.google\.com|datastudio\.google\.com/i.test(u.hostname) && /^\/reporting\//i.test(u.pathname) && !/^\/embed\//i.test(u.pathname)) {
+        u.pathname = '/embed' + u.pathname;
+      }
+      return u.toString();
+    } catch {
+      return '';
+    }
+  }
+
+  async function loadPortalsConfig() {
+    let localList = null;
+    try {
+      const parsed = JSON.parse(localStorage.getItem(PORTALS_KEY) || 'null');
+      if (Array.isArray(parsed) && parsed.length) localList = parsed;
+    } catch { /* ignore */ }
+    try {
+      const doc = await OWN.db().collection('au').doc('analysis-portals').get();
+      if (doc.exists) {
+        const list = doc.data()?.users;
+        if (Array.isArray(list) && list.length) {
+          try { localStorage.setItem(PORTALS_KEY, JSON.stringify(list)); } catch { /* ignore */ }
+          return list;
+        }
+      }
+    } catch { /* fallback to local */ }
+    return localList || DEFAULT_PORTALS.map((x) => ({ ...x }));
+  }
+
+  async function savePortalsConfig(list) {
+    try { localStorage.setItem(PORTALS_KEY, JSON.stringify(list)); } catch { /* ignore */ }
+    try {
+      await OWN.db().collection('au').doc('analysis-portals').set({ name: 'portals', at: Date.now(), users: list });
+    } catch { /* localStorage already updated */ }
+  }
+
   async function viewPortals(alive) {
     const todayD = istToday();
     const tToday = iso(todayD);
     const weekStart = iso(addDays(todayD, -6));
-    await loadDays(weekStart, tToday);
+    const [portals] = await Promise.all([loadPortalsConfig(), loadDays(weekStart, tToday)]);
     if (!alive()) return;
     const p7 = plays(weekStart, tToday);
     const p1 = plays(tToday, tToday);
 
-    const portals = [
-      {
-        id: 'pg',
-        name: 'Playgama Partner Games',
-        url: P.pg.dash,
-        badge: `${num(p7.pg)} plays (7d) · ${num(p1.pg)} today`,
-        note: 'Playgama widget dashboard embeds directly below. Log in with your Playgama partner account if prompted.',
-      },
-      {
-        id: 'gm',
-        name: 'GameMonetize Publisher Reports',
-        url: P.gm.dash,
-        badge: `${num(p7.gm)} plays (7d) · ${num(p1.gm)} today`,
-        note: 'GameMonetize requires voltarc.codelove.in to be Added & Approved under Websites and may block embedded cookies in strict browsers — use Open in New Tab if the frame stays blank.',
-      },
-    ];
+    let activeId = portals[0]?.id || 'pg';
+    let compareId = portals[1]?.id || portals[0]?.id || 'pg';
+    let mode = 'single'; // 'single' | 'both'
+    let editingId = null;
 
-    paint(`
-      ${pageHead(EYEBROW, 'Partner portals', `Embedded Playgama & GameMonetize publisher consoles paired with VOLTARC click counts (${rangeText(weekStart, tToday)}).`)}
-      <div class="grid two gm-portal-stats">
-        ${portals.map((pt) => `
-          <section class="card gm-card" style="--pc:${P[pt.id].color}">
+    function renderPortalsView(statusMsg = '') {
+      const active = portals.find((x) => x.id === activeId) || portals[0];
+      const second = portals.find((x) => x.id === compareId) || portals[1] || active;
+      const paneList = mode === 'both' && second && second.id !== active.id ? [active, second] : [active];
+
+      paint(`
+        ${pageHead(EYEBROW, 'Partner & analysis portals', `Embed and switch between your analytics dashboards & partner consoles inside Admin (${rangeText(weekStart, tToday)}).`)}
+
+        <div class="grid two gm-portal-stats">
+          <section class="card gm-card" style="--pc:${P.pg.color}">
             <div class="card-head">
-              <h2><span class="gm-src"><i style="background:${P[pt.id].color}"></i>${esc(pt.name)}</span></h2>
-              <span class="muted">${esc(pt.badge)}</span>
+              <h2><span class="gm-src"><i style="background:${P.pg.color}"></i>Playgama tracked plays</span></h2>
+              <span class="muted">${num(p1.pg)} today</span>
             </div>
-            <p class="note gm-portal-note">${esc(pt.note)}</p>
-            <div class="gm-portal-actions">
-              <button type="button" class="btn ${pt.id === 'pg' ? 'primary' : ''}" data-portal-tab="${pt.id}">View Embedded</button>
-              <a class="btn" href="${esc(pt.url)}" target="_blank" rel="noopener">Open in New Tab ${icon('ext')}</a>
+            <div class="gm-big"><span class="gm-big-v">${num(p7.pg)}</span><span class="gm-big-l">7-day Play clicks</span></div>
+          </section>
+          <section class="card gm-card" style="--pc:${P.gm.color}">
+            <div class="card-head">
+              <h2><span class="gm-src"><i style="background:${P.gm.color}"></i>GameMonetize tracked plays</span></h2>
+              <span class="muted">${num(p1.gm)} today</span>
             </div>
-          </section>`).join('')}
-      </div>
+            <div class="gm-big"><span class="gm-big-v">${num(p7.gm)}</span><span class="gm-big-l">7-day Play clicks</span></div>
+          </section>
+        </div>
 
-      <section class="card gm-portal-stage">
-        <div class="card-head">
-          <div class="gm-portal-tabs" role="tablist">
-            <button type="button" class="chip active" data-portal-tab="pg">Playgama · widgets.playgama.com</button>
-            <button type="button" class="chip" data-portal-tab="gm">GameMonetize · reportspublisher.php</button>
-            <button type="button" class="chip" data-portal-tab="both">Side by Side</button>
+        <section class="card gm-portal-manager">
+          <div class="card-head">
+            <h2>${editingId ? 'Edit embed URL' : 'Set embed / analysis portal URL'}</h2>
+            ${statusMsg ? `<span class="note gm-portal-status">${esc(statusMsg)}</span>` : '<span class="muted">Synced across devices</span>'}
           </div>
-          <div class="gm-portal-ext-links">
-            <a class="link-btn" href="https://${HOST}/ads.txt" target="_blank" rel="noopener">Verify ads.txt ${icon('ext')}</a>
-          </div>
-        </div>
-        <div class="gm-portal-frames" data-mode="pg">
-          <div class="gm-portal-pane" data-pane="pg">
-            <div class="gm-portal-bar">
-              <span><b>Playgama:</b> <code>${esc(P.pg.dash)}</code></span>
-              <a href="${esc(P.pg.dash)}" target="_blank" rel="noopener">Open ${icon('ext')}</a>
+          <form class="gm-portal-form" id="portalForm">
+            <label>
+              <span>Portal Name</span>
+              <input type="text" name="name" maxlength="50" required placeholder="e.g. Looker Studio SEO / Playgama / Custom Dashboard">
+            </label>
+            <label class="grow">
+              <span>Embed / Dashboard URL (https://...)</span>
+              <input type="url" name="url" maxlength="500" required placeholder="https://lookerstudio.google.com/embed/reporting/... or any dashboard URL">
+            </label>
+            <label>
+              <span>Color</span>
+              <select name="color">
+                <option value="#22c55e">Green</option>
+                <option value="#8b5cf6">Purple</option>
+                <option value="#3b82f6">Blue</option>
+                <option value="#f59e0b">Amber</option>
+                <option value="#ef4444">Red</option>
+              </select>
+            </label>
+            <div class="gm-portal-form-btns">
+              <button type="submit" class="btn primary">${icon('check')}${editingId ? 'Update Portal' : 'Add & Embed'}</button>
+              ${editingId ? '<button type="button" class="btn" id="portalCancelEdit">Cancel</button>' : ''}
             </div>
-            <iframe class="gm-portal-frame" src="${esc(P.pg.dash)}" title="Playgama Partner Games" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allow="fullscreen; storage-access"></iframe>
-          </div>
-          <div class="gm-portal-pane" data-pane="gm" hidden>
-            <div class="gm-portal-bar">
-              <span><b>GameMonetize:</b> <code>${esc(P.gm.dash)}</code></span>
-              <a href="${esc(P.gm.dash)}" target="_blank" rel="noopener">Open Reports ${icon('ext')}</a>
-            </div>
-            <iframe class="gm-portal-frame" src="${esc(P.gm.dash)}" title="GameMonetize Publisher Reports" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allow="fullscreen; storage-access"></iframe>
-          </div>
-        </div>
-        <div class="gm-portal-checklist">
-          <b>Live attribution checklist for voltarc.codelove.in:</b>
-          <span>1) GameMonetize embeds append <code>?gamedomain=voltarc.codelove.in</code> and pass full <code>referrerPolicy="no-referrer-when-downgrade"</code> + <code>storage-access</code>.</span>
-          <span>2) <code>voltarc.codelove.in/ads.txt</code> publishes both GameMonetize publisher IDs.</span>
-          <span>3) Make sure <b>voltarc.codelove.in</b> is Added &amp; Approved inside your GameMonetize → <b>Websites</b> list and test with ad-blockers off so <code>api.gamemonetize.com/sdk.js</code> fires <code>event.php</code>.</span>
-        </div>
-      </section>`);
+          </form>
+        </section>
 
-    const wrap = $('.gm-portal-frames', app);
-    const tabs = $$('[data-portal-tab]', app);
-    const panes = $$('.gm-portal-pane', app);
-    function selectPortal(mode) {
-      tabs.forEach((b) => b.classList.toggle('active', b.dataset.portalTab === mode));
-      if (wrap) wrap.dataset.mode = mode;
-      panes.forEach((p) => {
-        p.hidden = mode !== 'both' && p.dataset.pane !== mode;
+        <section class="card gm-portal-stage">
+          <div class="card-head">
+            <div class="gm-portal-tabs" role="tablist">
+              ${portals.map((pt) => `
+                <button type="button" class="chip${pt.id === active.id ? ' active' : ''}" data-portal-select="${esc(pt.id)}">
+                  <i class="gm-dot" style="background:${esc(pt.color || '#3b82f6')}"></i>
+                  ${esc(pt.name)}
+                </button>`).join('')}
+            </div>
+            <div class="gm-portal-ext-links">
+              <button type="button" class="btn sm${mode === 'both' ? ' primary' : ''}" id="portalModeBtn" ${portals.length < 2 ? 'disabled' : ''}>${mode === 'both' ? 'Single View' : 'Side by Side'}</button>
+              <button type="button" class="btn sm" id="portalEditBtn">Edit URL</button>
+              ${portals.length > 1 ? '<button type="button" class="btn sm" id="portalDelBtn">Remove</button>' : ''}
+              <a class="link-btn" href="https://${HOST}/ads.txt" target="_blank" rel="noopener">ads.txt ${icon('ext')}</a>
+            </div>
+          </div>
+
+          <div class="gm-portal-frames" data-mode="${mode === 'both' && paneList.length > 1 ? 'both' : 'single'}">
+            ${paneList.map((pt) => `
+              <div class="gm-portal-pane">
+                <div class="gm-portal-bar">
+                  <span class="gm-portal-bar-url"><i class="gm-dot" style="background:${esc(pt.color || '#3b82f6')}"></i><b>${esc(pt.name)}:</b> <code>${esc(pt.url)}</code></span>
+                  <div class="gm-portal-bar-acts">
+                    <button type="button" class="btn sm" data-portal-reload="${esc(pt.id)}">Reload</button>
+                    <button type="button" class="btn sm" data-portal-win="${esc(pt.url)}">App Window</button>
+                    <a class="btn sm" href="${esc(pt.url)}" target="_blank" rel="noopener">New Tab ${icon('ext')}</a>
+                  </div>
+                </div>
+                <iframe class="gm-portal-frame" id="frame_${esc(pt.id)}" src="${esc(pt.url)}" title="${esc(pt.name)}" referrerpolicy="no-referrer-when-downgrade" allow="fullscreen; storage-access; clipboard-read; clipboard-write"></iframe>
+              </div>`).join('')}
+          </div>
+
+          <div class="gm-portal-checklist">
+            <b>Note on external dashboards:</b>
+            <span>If a third-party site (like GameMonetize Cloudflare or Playgama login) shows a blank screen inside the frame due to strict browser cookie/iframe rules, click <b>App Window</b> above to launch it in a dedicated desktop panel, or paste a shareable embed link (e.g. Google Looker Studio, Plausible, Sheets Publish URL) in the box above.</span>
+          </div>
+        </section>`);
+
+      const form = $('#portalForm', app);
+      const editItem = editingId ? portals.find((x) => x.id === editingId) : null;
+      if (editItem) {
+        form.name.value = editItem.name;
+        form.url.value = editItem.url;
+        form.color.value = editItem.color || '#3b82f6';
+        form.color.dispatchEvent(new Event('change'));
+      }
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = form.name.value.trim().slice(0, 50);
+        const url = normalizeEmbedUrl(form.url.value);
+        const color = form.color.value || '#3b82f6';
+        if (!name || !url) {
+          renderPortalsView('Enter a valid portal name and https:// URL.');
+          return;
+        }
+        if (editingId) {
+          const idx = portals.findIndex((x) => x.id === editingId);
+          if (idx >= 0) portals[idx] = { ...portals[idx], name, url, color };
+          activeId = editingId;
+          editingId = null;
+        } else {
+          const id = 'p_' + Date.now().toString(36);
+          portals.push({ id, name, url, color, note: '' });
+          activeId = id;
+        }
+        await savePortalsConfig(portals);
+        if (!alive()) return;
+        renderPortalsView('Saved portal URL.');
+      });
+
+      const cancelBtn = $('#portalCancelEdit', app);
+      if (cancelBtn) cancelBtn.addEventListener('click', () => { editingId = null; renderPortalsView(); });
+
+      $$('[data-portal-select]', app).forEach((b) => {
+        b.addEventListener('click', () => {
+          const next = b.dataset.portalSelect;
+          if (mode === 'both' && next !== activeId) compareId = activeId;
+          activeId = next;
+          editingId = null;
+          renderPortalsView();
+        });
+      });
+
+      $('#portalModeBtn', app)?.addEventListener('click', () => {
+        mode = mode === 'both' ? 'single' : 'both';
+        if (mode === 'both' && compareId === activeId) {
+          const alt = portals.find((x) => x.id !== activeId);
+          if (alt) compareId = alt.id;
+        }
+        renderPortalsView();
+      });
+
+      $('#portalEditBtn', app)?.addEventListener('click', () => {
+        editingId = active.id;
+        renderPortalsView();
+        $('#portalForm', app)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
+
+      $('#portalDelBtn', app)?.addEventListener('click', async () => {
+        if (portals.length <= 1) return;
+        const idx = portals.findIndex((x) => x.id === active.id);
+        if (idx >= 0) portals.splice(idx, 1);
+        activeId = portals[0].id;
+        editingId = null;
+        await savePortalsConfig(portals);
+        if (!alive()) return;
+        renderPortalsView('Removed portal.');
+      });
+
+      $$('[data-portal-reload]', app).forEach((b) => {
+        b.addEventListener('click', () => {
+          const fr = $(`#frame_${CSS.escape(b.dataset.portalReload)}`, app);
+          if (fr) fr.src = fr.src;
+        });
+      });
+
+      $$('[data-portal-win]', app).forEach((b) => {
+        b.addEventListener('click', () => {
+          window.open(b.dataset.portalWin, 'cl_portal_win', 'width=1320,height=860,noopener,noreferrer');
+        });
       });
     }
-    tabs.forEach((b) => b.addEventListener('click', () => selectPortal(b.dataset.portalTab)));
+
+    renderPortalsView();
   }
 
   // ---------- Game Ratings, Likes & Public Comments (#/games/reviews) ----------
