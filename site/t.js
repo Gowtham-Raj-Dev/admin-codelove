@@ -772,6 +772,7 @@
       if (prev) prev.remove();
       return;
     }
+    if (!document.body) return;
     if (!prev) {
       prev = document.createElement('div');
       prev.setAttribute('data-cl-floater', '');
@@ -991,14 +992,21 @@
     var lastJson = '';
     var lastCfg = null;
     window.__clSyncFloater = function () { if (lastCfg) renderFloater(lastCfg); };
+    function ensureFloater() {
+      if (!lastCfg || !lastCfg.fl || document.querySelector('[data-cl-floater]')) return;
+      renderFloater(lastCfg);
+    }
     function apply(cfg) {
       lastCfg = cfg;
       var s = JSON.stringify(cfg);
-      if (s === lastJson) return;
+      if (s === lastJson && document.querySelector('[data-cl-floater]')) return;
       lastJson = s;
       renderFloater(cfg);
       syncFooter(cfg);
     }
+    // Re-check after initial Next.js / React hydration passes so framework reconciliation never drops the floater.
+    [600, 1800, 4000].forEach(function (ms) { setTimeout(ensureFloater, ms); });
+    addEventListener('load', ensureFloater);
     var cached = null;
     try { cached = JSON.parse(sg(NET_CACHE_KEY) || 'null'); } catch (e) { }
     if (!force && cached && cached.cfg) {
