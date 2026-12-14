@@ -382,12 +382,13 @@
                   <span class="gm-portal-bar-url"><i class="gm-dot" style="background:${esc(pt.color || '#3b82f6')}"></i><b>${esc(pt.name)}</b> <code>${esc(pt.url)}</code></span>
                   <div class="gm-portal-bar-acts">
                     <button type="button" class="btn sm" data-portal-reload="${esc(pt.id)}">Reload</button>
+                    <button type="button" class="btn sm primary" data-portal-win="${esc(pt.url)}">Login / Window ${icon('ext')}</button>
                     <button type="button" class="btn sm" data-portal-edit="${esc(pt.id)}">Edit URL</button>
                     ${portals.length > 1 ? `<button type="button" class="btn sm" data-portal-del="${esc(pt.id)}">Remove</button>` : ''}
-                    <a class="btn sm primary" href="${esc(pt.url)}" target="_blank" rel="noopener">New Tab ${icon('ext')}</a>
                   </div>
                 </div>
                 <iframe class="gm-portal-frame" id="frame_${esc(pt.id)}" src="${esc(pt.url)}" title="${esc(pt.name)}" referrerpolicy="no-referrer-when-downgrade" allow="fullscreen; storage-access; clipboard-read; clipboard-write"></iframe>
+                ${/gamemonetize\.com/i.test(pt.url) ? '<div class="gm-portal-embed-foot">GameMonetize blocks logging in inside third-party iframes (browser cookie security). Click <b>Login / Window</b> above to sign in cleanly side-by-side.</div>' : ''}
               </div>`).join('')}
           </div>
         </section>
@@ -533,6 +534,12 @@
         b.addEventListener('click', () => {
           const fr = $(`#frame_${CSS.escape(b.dataset.portalReload)}`, app);
           if (fr) fr.src = fr.src;
+        });
+      });
+
+      $$('[data-portal-win]', app).forEach((b) => {
+        b.addEventListener('click', () => {
+          window.open(b.dataset.portalWin, 'cl_portal_win', 'width=1160,height=820,noopener,noreferrer');
         });
       });
     }
