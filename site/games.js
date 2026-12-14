@@ -276,8 +276,9 @@
 
   // ---------- Partner Portals (embedded Playgama & GameMonetize dashboards) ----------
   async function viewPortals(alive) {
-    const tToday = istToday();
-    const weekStart = addDays(tToday, -6);
+    const todayD = istToday();
+    const tToday = iso(todayD);
+    const weekStart = iso(addDays(todayD, -6));
     await loadDays(weekStart, tToday);
     if (!alive()) return;
     const p7 = plays(weekStart, tToday);

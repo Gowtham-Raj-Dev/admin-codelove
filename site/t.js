@@ -813,7 +813,7 @@
       // panel
       + '.box{position:fixed;z-index:3;right:18px;' + (mid ? 'top:50%;right:84px;transform:translateY(-50%) translateX(12px) scale(.98);' : 'bottom:86px;transform:translateY(12px) scale(.98);') + 'transform-origin:' + (mid ? 'right center' : 'bottom right') + ';'
       + 'width:420px;max-height:min(620px,calc(100vh - 116px));display:flex;flex-direction:column;'
-      + 'background:#0c0d12;color:#f1f5f9;border-radius:24px;overflow:hidden;'
+      + 'background:#0c0d12;color:#f1f5f9;border-radius:24px;overflow:hidden;overscroll-behavior:contain;'
       + 'box-shadow:0 0 0 1px rgba(255,255,255,.09) inset,0 30px 80px -12px rgba(0,0,0,.6),0 10px 24px -8px rgba(0,0,0,.4);'
       + 'opacity:0;visibility:hidden;pointer-events:none;transition:opacity .2s ease,transform .25s cubic-bezier(.2,.8,.2,1),visibility 0s linear .25s}'
       + '.open .box{opacity:1;visibility:visible;pointer-events:auto;transform:' + (mid ? 'translateY(-50%)' : 'none') + ';transition:opacity .2s ease,transform .25s cubic-bezier(.2,.8,.2,1),visibility 0s}'
@@ -842,19 +842,20 @@
       + '.cat.on{background:#fff;border-color:#fff;color:#0c0d12}.cat.on em{color:#64748b}'
       + '.cat:focus-visible{outline:2px solid #60a5fa;outline-offset:2px}'
       // list
-      + '.grid{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 12px 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;align-content:start;border-top:1px solid rgba(255,255,255,.06);padding-top:12px;scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}'
+      + '.grid{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;touch-action:pan-y;padding:16px 12px 14px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 6px;align-content:start;border-top:1px solid rgba(255,255,255,.06);scrollbar-width:thin;scrollbar-color:rgba(255,255,255,.18) transparent}'
       + '.grid::-webkit-scrollbar{width:6px}.grid::-webkit-scrollbar-thumb{background:rgba(255,255,255,.18);border-radius:9px}'
-      + '.tile{position:relative;display:flex;align-items:flex-start;gap:11px;min-width:0;padding:11px 12px;border-radius:16px;border:1px solid transparent;text-decoration:none;color:inherit;transition:background .15s,border-color .15s}'
+      + '.tile{position:relative;display:flex;align-items:flex-start;gap:11px;min-width:0;padding:12px;border-radius:16px;border:1px solid transparent;text-decoration:none;color:inherit;transition:background .15s,border-color .15s}'
       + '.tile:hover{background:rgba(255,255,255,.055);border-color:rgba(255,255,255,.08)}'
       + '.tile:focus-visible{outline:2px solid #60a5fa;outline-offset:-2px}'
-      + '.tile.cur{background:rgba(59,130,246,.1);border-color:rgba(96,165,250,.35)}'
+      + '.tile.cur{background:rgba(59,130,246,.12);border-color:rgba(96,165,250,.48);overflow:visible}'
       + '.ic{width:38px;height:38px;flex-shrink:0;border-radius:11px;background:#fff;display:grid;place-items:center;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.08)}'
       + '.ic img{width:26px;height:26px;object-fit:contain;display:block}'
       + '.ic.b{background:linear-gradient(135deg,#3b82f6,#7c3aed);color:#fff;font-size:15px;font-weight:800}'
-      + '.tb{min-width:0;flex:1;padding-right:12px}'
+      + '.tb{min-width:0;flex:1;padding-right:10px}'
+      + '.tile.cur .tb{padding-right:0}'
       + '.tb-top{display:flex;align-items:center;gap:6px;min-width:0}'
       + '.tb-name{font-size:13.5px;font-weight:600;color:#fff;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;letter-spacing:-.005em}'
-      + '.here{flex-shrink:0;font-size:9.5px;font-weight:700;letter-spacing:.03em;text-transform:uppercase;padding:2px 6px;border-radius:999px;background:#2563eb;color:#fff}'
+      + '.here{position:absolute;top:-8px;right:10px;z-index:2;font-size:9px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:linear-gradient(135deg,#2563eb,#3b82f6);color:#fff;border:1px solid rgba(147,197,253,.45);box-shadow:0 3px 10px rgba(37,99,235,.45);white-space:nowrap;pointer-events:none}'
       + '.tb-desc{display:-webkit-box;margin-top:3px;font-size:11.5px;line-height:1.4;color:#94a3b8;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}'
       + '.go{position:absolute;top:11px;right:10px;width:15px;height:15px;color:#60a5fa;opacity:0;transform:translate(-3px,3px);transition:opacity .15s,transform .15s}'
       + '.tile:hover .go{opacity:1;transform:none}'
@@ -908,8 +909,9 @@
       grid.innerHTML = list.length ? list.map(function (it) {
         var cur = it.h === host;
         return '<a class="tile' + (cur ? ' cur' : '') + '" href="https://' + esc(it.h) + '/"' + (cur ? ' aria-current="page"' : ' target="_blank" rel="noopener"') + '>'
+          + (cur ? '<span class="here">You are here</span>' : '')
           + '<span class="ic"><img src="https://' + esc(it.h) + '/favicon.ico" alt="" loading="lazy" data-h="' + esc(it.h) + '" data-t="0"></span>'
-          + '<span class="tb"><span class="tb-top"><span class="tb-name">' + esc(it.n) + '</span>' + (cur ? '<span class="here">You are here</span>' : '') + '</span>'
+          + '<span class="tb"><span class="tb-top"><span class="tb-name">' + esc(it.n) + '</span></span>'
           + '<span class="tb-desc">' + esc(it.d || it.h) + '</span></span>'
           + (cur ? '' : '<i class="go">' + ICO.go + '</i>') + '</a>';
       }).join('') : '<div class="empty">No site matches “' + esc(query.trim()) + '”</div>';
@@ -951,12 +953,34 @@
         drawGrid();
       };
     });
+    // Ensure mouse-wheel anywhere inside the popup scrolls smoothly without host smooth-scroll hijacking or scrolling the background page.
+    var catsEl = q('.cats');
+    var onWheel = function (e) {
+      if (!isOpen) return;
+      e.stopPropagation();
+      var path = e.composedPath ? e.composedPath() : [];
+      var inCats = catsEl && (path.indexOf(catsEl) !== -1 || catsEl.contains(e.target));
+      if (inCats && Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if (!grid) return;
+      var max = grid.scrollHeight - grid.clientHeight;
+      if (max > 0) {
+        var next = Math.max(0, Math.min(max, grid.scrollTop + e.deltaY));
+        if (next !== grid.scrollTop || (path.indexOf(grid) === -1)) {
+          grid.scrollTop = next;
+          e.preventDefault();
+        }
+      } else {
+        e.preventDefault();
+      }
+    };
+    box.addEventListener('wheel', onWheel, { passive: false });
     // clicks inside the shadow root are retargeted to the host element, so "outside" = not the host
     var onDown = function (e) { if (isOpen && e.target !== prev && !prev.contains(e.target)) setOpen(false); };
     var onKey = function (e) { if (e.key === 'Escape' && isOpen) setOpen(false); };
     document.addEventListener('pointerdown', onDown);
     document.addEventListener('keydown', onKey);
     prev.__clOff = function () {
+      box.removeEventListener('wheel', onWheel);
       document.removeEventListener('pointerdown', onDown);
       document.removeEventListener('keydown', onKey);
       if (isOpen) document.documentElement.style.overflow = oldOverflow;

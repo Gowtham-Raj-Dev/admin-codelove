@@ -549,6 +549,59 @@
       });
     }
   }
+  /** Replace native <select> elements inside root with accessible custom dropdown menus matching .dd / selectMenu. */
+  function upgradeSelects(root = app) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('select:not([data-cl-cs])').forEach((sel) => {
+      if (sel.multiple || sel.dataset.nativeSelect === '1') return;
+      sel.dataset.clCs = '1';
+      sel.classList.add('cl-cs-native');
+      const wrap = sel.closest('.site-pick');
+      const isCompact = sel.classList.contains('net-mini-inp');
+      const isSitePick = Boolean(wrap);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = isSitePick ? 'cl-cs-btn in-pick' : `dd cl-cs-btn${isCompact ? ' compact' : ''}`;
+      btn.setAttribute('aria-haspopup', 'listbox');
+      btn.setAttribute('aria-expanded', 'false');
+      if (sel.getAttribute('aria-label')) btn.setAttribute('aria-label', sel.getAttribute('aria-label'));
+      const sync = () => {
+        const opt = sel.options[sel.selectedIndex] || sel.options[0];
+        btn.disabled = sel.disabled;
+        btn.innerHTML = `<span class="cl-cs-val">${esc(opt ? opt.textContent.trim() : 'Select')}</span>${isSitePick ? '' : icon('chev')}`;
+      };
+      sync();
+      sel.insertAdjacentElement('afterend', btn);
+      sel.addEventListener('change', sync);
+      btn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        const items = Array.from(sel.options).map((o) => ({ value: o.value, label: o.textContent.trim() }));
+        selectMenu(btn, {
+          items,
+          value: sel.value,
+          search: items.length > 8 ? 'Search options…' : '',
+          onSelect: (val) => {
+            if (sel.value !== val) {
+              sel.value = val;
+              sync();
+              sel.dispatchEvent(new Event('change', { bubbles: true }));
+            }
+          },
+        });
+      });
+    });
+  }
+  if (typeof MutationObserver !== 'undefined' && app) {
+    let csPending = false;
+    const csObs = new MutationObserver(() => {
+      if (csPending) return;
+      csPending = true;
+      queueMicrotask(() => { csPending = false; upgradeSelects(app); });
+    });
+    csObs.observe(app, { childList: true, subtree: true });
+  }
+
   /** Replace the view. keep=false for sign-in / error screens (next load shows the spinner again). */
   function paint(html, keep = true) {
     const hadFilled = app.dataset.filled === '1';
@@ -556,6 +609,7 @@
       app.classList.remove('busy');
       if (keep) app.dataset.filled = '1'; else delete app.dataset.filled;
       app.innerHTML = html;
+      upgradeSelects(app);
     };
     if (keep && hadFilled && (window.scrollY || 0) > 0) preserveScroll(apply, app);
     else apply();
@@ -740,7 +794,7 @@
   window.CL = {
     $, $$, store, num, compact, pct, dur, durAxis, pctAxis, esc, div, iso, addDays, parseIso, istToday, fmtDate, rangeText, shortRange, eachDay,
     PRESETS, range, rangeBounds, currentRange, setRange, rangeLabel, axisMax,
-    icon, logo, favicon, favOk, favErr, popover, closePop, selectMenu,
+    icon, logo, favicon, favOk, favErr, popover, closePop, selectMenu, upgradeSelects,
     showTip, hideTip, lineChart, kpiChart, columns, sparkline, deltaHtml, table, barList,
     pageHead, loading, paint, preserveScroll, el, gAuth, gGate, gReconnect, gSignIn, oauthHelp, G_LOGO, GA_SCOPE, GSC_SCOPE, ADS_SCOPE, rerender,
   };

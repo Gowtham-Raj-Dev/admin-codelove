@@ -1562,3 +1562,19 @@ span.chk-fix { font-size: 12.5px; color: var(--ink-2); }
 .gm-portal-frame { display: block; width: 100%; height: 680px; border: 0; background: #fff; }
 .gm-portal-checklist { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; background: var(--surface-2); font-size: 12.5px; line-height: 1.5; color: var(--ink-2); }
 .gm-portal-checklist code { font-family: var(--mono); font-size: 12px; }
+
+/* Custom Select Dropdowns (replacing all native <select> elements) */
+.cl-cs-native {
+  position: absolute !important; width: 1px !important; height: 1px !important;
+  opacity: 0 !important; pointer-events: none !important; margin: 0 !important; padding: 0 !important;
+}
+.cl-cs-btn { justify-content: space-between; min-width: 132px; font-family: inherit; font-size: 13.5px; font-weight: 550; }
+.cl-cs-btn.compact { height: 32px; min-width: 104px; padding: 0 8px 0 10px; font-size: 12.5px; gap: 6px; }
+.cl-cs-val { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: left; }
+.cl-cs-btn.in-pick {
+  display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 260px; width: 100%;
+  border: 0; background: transparent; color: var(--ink); font: inherit; font-weight: 600;
+  cursor: pointer; padding: 0; text-align: left; outline: none;
+}
+.comm-reply-foot .cl-cs-btn { height: 34px; font-size: 12.5px; }
+.cmp-pick label, .tool-form label { position: relative; }
