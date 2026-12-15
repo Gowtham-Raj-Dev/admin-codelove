@@ -247,6 +247,32 @@
   // ---------- Daily revenue: one row per day, own From/To filter (defaults to "since ads started") ----------
   const RKEY = 'cl_rev_range';
   const money2 = (v) => '$' + (Number(v) || 0).toFixed(2);
+
+  // ---------- USD → INR (Daily revenue shows ₹ under every $) ----------
+  // Live rate from open.er-api.com (free, CORS *), fetched at most once a day and kept in localStorage cl_usd_inr
+  // { rate, day, at }. Ads → Setup can set your own rate (cl_usd_inr_override, this browser). Last resort: config usdInr.
+  const RATE_KEY = 'cl_usd_inr', RATE_OVR = 'cl_usd_inr_override', RATE_API = 'https://open.er-api.com/v6/latest/USD';
+  const RATE_CFG = Number(AM.usdInr) || 92.27;
+  const okRate = (n) => Number.isFinite(n) && n > 10 && n < 1000;
+  function rateNow() {
+    const o = Number(CL.store.get(RATE_OVR));
+    if (okRate(o)) return { rate: o, src: 'override' };
+    let c = null; try { c = JSON.parse(CL.store.get(RATE_KEY) || 'null'); } catch { /* ignore */ }
+    if (c && okRate(c.rate)) return { rate: c.rate, src: c.day === CL.iso(CL.istToday()) ? 'live' : 'saved', day: c.day };
+    return { rate: RATE_CFG, src: 'config' };
+  }
+  async function loadRate() {
+    const now = rateNow();
+    if (now.src === 'live' || now.src === 'override') return;
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+    try {
+      const j = await (await fetch(RATE_API, { cache: 'no-store', signal: ctl.signal })).json();
+      const r = Number(j && j.rates && j.rates.INR);
+      if (okRate(r)) CL.store.set(RATE_KEY, JSON.stringify({ rate: r, day: CL.iso(CL.istToday()), at: Date.now() }));
+    } catch { /* keep the saved or config rate */ } finally { clearTimeout(t); }
+  }
+  const inr = (v, rate) => '₹' + ((Number(v) || 0) * rate).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  const rateNote = (R) => `1 USD = ₹${R.rate.toFixed(2)} · ${R.src === 'override' ? `your own rate (set on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>)` : R.src === 'live' ? `updated ${esc(CL.fmtDate(R.day))}` : R.src === 'saved' ? `saved ${esc(CL.fmtDate(R.day))} (couldn't refresh today)` : 'default from config.js (the live rate could not be loaded)'}`;
   const ddmmyyyy = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}/${d.slice(0, 4)}`;
   function revRange() {
     const today = CL.iso(CL.istToday());
@@ -273,9 +299,13 @@
     const [am, gr] = await Promise.all([
       amOn ? soft(bySite(F.from, F.to)) : null,
       loadGameRev(),
+      loadRate(),
     ]);
     if (!alive()) return;
     const amOk = !!(am && !am.__err);
+    const RATE = rateNow();
+    // $ on top, ₹ under it
+    const money = (v) => `<span class="m-usd">${money2(v)}</span><span class="m-inr">${inr(v, RATE.rate)}</span>`;
     const rows = [];
     eachDay(F.from, F.to, (d) => {
       const g = gr[d] || { pg: 0, gm: 0 };
@@ -311,12 +341,20 @@
     const tot = rows.reduce((a, r) => ({ am: a.am + r.am, pg: a.pg + r.pg, gm: a.gm + r.gm, rev: a.rev + r.rev, imp: a.imp + r.imp }), { am: 0, pg: 0, gm: 0, rev: 0, imp: 0 });
     const phone = matchMedia('(max-width: 680px)').matches;
     const mode = !phone && CL.store.get(VKEY) === 'site' && (siteCols.length || hasOther) ? 'site' : 'day';
+    const otherCol = hasOther ? [['other', 'Other', otherTot.rev, 'Other / unassigned: money AdMaven counted for zones that are not in config.js']] : [];
+    // Playgama / GameMonetize columns: as before, only when more than one money source is active
+    const gameCols = showSources.filter(([k]) => k !== 'am').map(([k, l]) => [k, l, tot[k]]);
+    // By day on a computer: one icon column per site that earned (biggest first) between the date and the total;
+    // on a phone only date + total (a day opens to its sites)
+    const wide = mode === 'day' && !phone && (siteCols.length > 0 || hasOther);
     // columns: [key, label, total, title]
     const cols = mode === 'site'
       // Day total second, so it stays in view when many sites make the table scroll sideways
-      ? [['date', 'Report date'], ['rev', 'Day total', tot.rev], ...siteCols.map((h) => ['s:' + h, siteShort(h), siteTot[h].rev, h]), ...(hasOther ? [['other', 'Other / unassigned', otherTot.rev, 'Revenue AdMaven counted for zones that are not in config.js']] : []),
+      ? [['date', 'Report date'], ['rev', 'Day total', tot.rev], ...siteCols.map((h) => ['s:' + h, siteShort(h), siteTot[h].rev, h]), ...otherCol.map(([k, , t, ti]) => [k, 'Other / unassigned', t, ti]),
         ...(pgActive ? [['pg', 'Playgama', tot.pg]] : []), ...(gmActive ? [['gm', 'GameMonetize', tot.gm]] : [])]
-      : [['date', 'Report date'], ...showSources.map(([k, l]) => [k, l, tot[k]]), ['rev', 'Total revenue', tot.rev]];
+      : wide
+        ? [['date', 'Report date'], ...siteCols.map((h) => ['s:' + h, '', siteTot[h].rev, h]), ...otherCol, ...gameCols, ['rev', 'Total revenue', tot.rev]]
+        : [['date', 'Report date'], ...(phone ? gameCols : showSources.map(([k, l]) => [k, l, tot[k]])), ['rev', 'Total revenue', tot.rev]];
     if (!cols.some(([k]) => k === revSort.k)) revSort = { k: 'date', asc: false };
     const val = (r, k) => (k === 'date' ? r.date : k.startsWith('s:') ? (r.sites[k.slice(2)] || { rev: 0 }).rev : k === 'other' ? (r.other ? r.other.rev : 0) : r[k] || 0);
 
@@ -336,8 +374,9 @@
           ${amOk ? `<div class="chips rev-view" role="group" aria-label="View">${vchip('day', 'By day')}${vchip('site', 'By site')}</div>` : ''}
           <button class="btn" type="button" data-act="csv">${icon('download')}CSV</button>
         </form>
-        <section class="card rev-card"><div class="table-wrap"><table class="rev-tbl${mode === 'site' ? ' rev-mx' : ''}"></table></div></section>
-        ${amOk && mode === 'day' && rows.length ? '<p class="note">Click a day to see which sites earned it, with impressions.</p>' : ''}
+        <section class="card rev-card"><div class="table-wrap"><table class="rev-tbl${mode === 'site' ? ' rev-mx' : wide ? ' rev-wide' : ''}"></table></div></section>
+        <p class="note rev-rate">${rateNote(RATE)}</p>
+        ${amOk && mode === 'day' && rows.length ? `<p class="note">${wide ? 'Each icon is a site (point at it for the name). ' : ''}Click a day to see its sites with impressions and CPM.</p>` : ''}
         ${tzNote}`);
 
     const tbl = $('.rev-tbl', app);
@@ -348,25 +387,34 @@
       if (r.pg) list.push(['Playgama (games)', r.pg, null]);
       if (r.gm) list.push(['GameMonetize (games)', r.gm, null]);
       return `<table class="rev-sites"><thead><tr><th>Site</th><th class="num">Revenue</th><th class="num">Impressions</th><th class="num">CPM</th></tr></thead><tbody>
-        ${list.map(([n, rev, imp]) => `<tr><td>${n}</td><td class="num">${money2(rev)}</td><td class="num">${imp == null ? '–' : num(imp)}</td><td class="num">${imp ? usd(cpm(rev, imp)) : '–'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No AdMaven numbers for this day</td></tr>'}
-        <tr class="tot"><td>Day total</td><td class="num">${money2(r.rev)}</td><td class="num">${num(r.imp)}</td><td class="num">${r.imp ? usd(cpm(r.am, r.imp)) : ''}</td></tr></tbody></table>`;
+        ${list.map(([n, rev, imp]) => `<tr><td>${n}</td><td class="num">${money(rev)}</td><td class="num">${imp == null ? '–' : num(imp)}</td><td class="num">${imp ? usd(cpm(rev, imp)) : '–'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No AdMaven numbers for this day</td></tr>'}
+        <tr class="tot"><td>Day total</td><td class="num">${money(r.rev)}</td><td class="num">${num(r.imp)}</td><td class="num">${r.imp ? usd(cpm(r.am, r.imp)) : ''}</td></tr></tbody></table>`;
     };
+    const NAMES = (window.ADMIN_CONFIG || {}).siteNames || {};
+    const headCell = (k, l, title) => {
+      // By day: the site's icon only (name as tooltip + aria-label); CL.favicon tries /favicon.ico, /icon.svg… then a letter tile
+      if (wide && k.startsWith('s:')) { const h = k.slice(2), nm = `${NAMES[h] || siteShort(h)} (${h})`; return `<span class="rev-ic" aria-label="${esc(nm)}">${CL.favicon(h)}</span>`; }
+      return esc(l);
+    };
+    const wrap = $('.rev-card .table-wrap', app);
     const draw = () => {
       const d = rows.slice().sort((a, b) => { const x = val(a, revSort.k), y = val(b, revSort.k); const c = revSort.k === 'date' ? x.localeCompare(y) : x - y; return revSort.asc ? c : -c; });
-      const head = `<thead><tr>${cols.map(([k, l, , title]) => `<th data-k="${esc(k)}" class="${k === 'date' ? '' : 'num'}${k.startsWith('s:') ? ' site-col' : ''}${revSort.k === k ? ' sorted' + (revSort.asc ? ' asc' : '') : ''}" tabindex="0" aria-sort="${revSort.k === k ? (revSort.asc ? 'ascending' : 'descending') : 'none'}"${title ? ` title="${esc(title)}"` : ''}>${esc(l)}</th>`).join('')}</tr></thead>`;
+      const head = `<thead><tr>${cols.map(([k, l, , title]) => `<th data-k="${esc(k)}" class="${k === 'date' ? '' : 'num'}${k.startsWith('s:') ? ' site-col' : ''}${revSort.k === k ? ' sorted' + (revSort.asc ? ' asc' : '') : ''}" tabindex="0" aria-sort="${revSort.k === k ? (revSort.asc ? 'ascending' : 'descending') : 'none'}"${title ? ` title="${esc(wide && k.startsWith('s:') ? `${NAMES[title] || siteShort(title)} (${title})` : title)}"` : ''}>${headCell(k, l, title)}</th>`).join('')}</tr></thead>`;
       const cell = (r, k) => {
         if (k === 'date') return `<td>${mode === 'day' && amOk ? `<button type="button" class="rev-tog" aria-expanded="${openDays.has(r.date)}">${ddmmyyyy(r.date)}${icon('chev')}</button>` : ddmmyyyy(r.date)}</td>`;
         const v = val(r, k);
         const imp = k.startsWith('s:') ? (r.sites[k.slice(2)] || {}).imp : k === 'other' && r.other ? r.other.imp : null;
-        return `<td class="num${mode === 'site' && !v ? ' zero' : ''}${k === 'rev' && mode === 'site' ? ' day-tot' : ''}"${imp ? ` title="${num(imp)} impressions"` : ''}>${money2(v)}</td>`;
+        return `<td class="num${(mode === 'site' || wide) && !v && k !== 'rev' ? ' zero' : ''}${k === 'rev' && (mode === 'site' || wide) ? ' day-tot' : ''}"${imp ? ` title="${num(imp)} impressions"` : ''}>${money(v)}</td>`;
       };
       const body = d.map((r) => {
         const open = mode === 'day' && amOk && openDays.has(r.date);
         return `<tr class="${mode === 'day' && amOk ? 'rev-day' : ''}${open ? ' open' : ''}" data-d="${r.date}">${cols.map(([k]) => cell(r, k)).join('')}</tr>`
-          + (open ? `<tr class="rev-sub"><td colspan="${cols.length}">${subList(r)}</td></tr>` : '');
+          + (open ? `<tr class="rev-sub"><td colspan="${cols.length}"><div class="rev-sub-in">${subList(r)}</div></td></tr>` : '');
       }).join('') || `<tr><td colspan="${cols.length}" class="empty-row">No revenue in these dates yet</td></tr>`;
-      const foot = `<tfoot><tr><td>Total rows ${num(rows.length)}</td>${cols.slice(1).map(([k, , t]) => `<td class="num">${money2(t)}</td>`).join('')}</tr></tfoot>`;
+      const foot = `<tfoot><tr><td>Total rows ${num(rows.length)}</td>${cols.slice(1).map(([k, , t]) => `<td class="num${k === 'rev' && (mode === 'site' || wide) ? ' day-tot' : ''}">${money(t)}</td>`).join('')}</tr></tfoot>`;
       tbl.innerHTML = head + `<tbody>${body}</tbody>` + foot;
+      // an open day's list stays in view while the site columns scroll sideways
+      wrap.style.setProperty('--rev-vw', wrap.clientWidth + 'px');
     };
     const sortBy = (k) => { revSort = revSort.k === k ? { k, asc: !revSort.asc } : { k, asc: false }; draw(); };
     tbl.addEventListener('click', (e) => {
@@ -394,11 +442,13 @@
     $$('.chip[data-view]', form).forEach((c) => c.addEventListener('click', () => { if (c.dataset.view === mode) return; CL.store.set(VKEY, c.dataset.view); viewDaily(alive); }));
     $('[data-act=csv]', form).addEventListener('click', () => {
       const q = (s) => (/[",\n]/.test(s) ? `"${String(s).replace(/"/g, '""')}"` : s);
-      const csvCols = mode === 'site' ? cols.map(([k, l, , title]) => [k, k.startsWith('s:') ? title : l]) : cols;
-      const head = csvCols.map(([, l]) => q(l)).join(',');
+      // every money column twice: USD, then INR at the rate shown under the table
+      const csvCols = cols.map(([k, l, t, title]) => [k, k.startsWith('s:') ? title : k === 'other' ? 'Other / unassigned' : l, t]);
+      const head = [q(csvCols[0][1]), ...csvCols.slice(1).flatMap(([, l]) => [q(`${l} (USD)`), q(`${l} (INR)`)])].join(',');
+      const two = (v) => [Number(v || 0).toFixed(2), (Number(v || 0) * RATE.rate).toFixed(2)];
       const sorted = rows.slice().sort((a, b) => b.date.localeCompare(a.date));
-      const line = (r) => [ddmmyyyy(r.date), ...csvCols.slice(1).map(([k]) => Number(val(r, k)).toFixed(2))].join(',');
-      const csv = [head, ...sorted.map(line), [`Total rows ${rows.length}`, ...cols.slice(1).map(([, , t]) => Number(t).toFixed(2))].join(',')].join('\n');
+      const line = (r) => [ddmmyyyy(r.date), ...csvCols.slice(1).flatMap(([k]) => two(val(r, k)))].join(',');
+      const csv = [head, ...sorted.map(line), [`Total rows ${rows.length}`, ...csvCols.slice(1).flatMap(([, , t]) => two(t))].join(','), q(`Rate: 1 USD = ${RATE.rate.toFixed(4)} INR`)].join('\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
       a.download = `ads-revenue_${mode === 'site' ? 'by-site_' : ''}${F.from}_${F.to}.csv`;
@@ -471,6 +521,22 @@
           </ul>
         </section>
       </div>
+      ${(() => {
+        const R = rateNow();
+        let live = null; try { live = JSON.parse(CL.store.get(RATE_KEY) || 'null'); } catch { /* ignore */ }
+        return `<section class="card">
+          <div class="card-head"><h2>USD → INR rate (Daily revenue ₹)</h2><span class="pill${R.src === 'override' ? ' good' : ''}">${R.src === 'override' ? 'Your rate' : R.src === 'config' ? 'Default' : 'Live'}</span></div>
+          <form class="gm-form rate-form" novalidate autocomplete="off">
+            <label>Your own rate (₹ for 1 USD)<input type="number" name="rate" step="0.01" min="10" max="999" inputmode="decimal" placeholder="${live && okRate(live.rate) ? live.rate.toFixed(2) : RATE_CFG.toFixed(2)}" value="${R.src === 'override' ? R.rate : ''}"></label>
+            <div class="gm-form-foot">
+              <button class="btn primary" type="submit">${icon('check')}Use this rate</button>
+              ${R.src === 'override' ? `<button class="btn" type="button" data-act="auto">${icon('refresh')}Use the live rate</button>` : ''}
+              <span class="note rate-msg" role="status"></span>
+            </div>
+          </form>
+          <p class="note">Now: ${rateNote(R)}.${live && okRate(live.rate) ? ` Live rate last fetched: ₹${live.rate.toFixed(2)} on ${esc(CL.fmtDate(live.day))}.` : ''} The live rate comes from open.er-api.com once a day. Your own rate is kept in this browser only.</p>
+        </section>`;
+      })()}
       <section class="card"><div class="card-head"><h2>Zones on our sites</h2></div><div class="tbl"></div>
         <p class="note">A zone is the <code>lzcod</code> number in the site's AdMaven script. A new placement gets a new zone: add it to <code>admaven.zones</code> in config.js.</p></section>`);
     table($('.tbl', app), [
@@ -479,6 +545,17 @@
       { key: 'format', label: 'Format' },
     ], ZONES.slice(), { sort: 'host', asc: true });
 
+    const rf = $('.rate-form', app);
+    rf.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = Number(String(rf.rate.value).replace(',', '.'));
+      if (!okRate(v)) { $('.rate-msg', app).textContent = 'Enter the rupees for 1 USD, e.g. 92.27.'; rf.rate.focus(); return; }
+      CL.store.set(RATE_OVR, String(v)); viewSetup(alive); $('.rate-msg', app).textContent = `Saved: 1 USD = ₹${v.toFixed(2)}.`;
+    });
+    rf.addEventListener('click', async (e) => {
+      if (!e.target.closest('[data-act=auto]')) return;
+      CL.store.set(RATE_OVR, null); await loadRate(); viewSetup(alive); $('.rate-msg', app).textContent = 'Using the live rate again.';
+    });
     const form = $('.am-form', app), msg = $('.am-msg', app);
     const test = async (key) => {
       msg.textContent = 'Testing…';

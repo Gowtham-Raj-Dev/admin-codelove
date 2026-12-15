@@ -270,6 +270,9 @@ window.ADMIN_CONFIG = {
       { host: 'models.codelove.in', id: '1738976', format: 'Pop' },
     ],
     floors: { US: 2, IN: 0.5, BR: 0.5, HK: 1, SG: 1 },
+    // Daily revenue shows ₹ under every $. The live rate comes from open.er-api.com once a day; this one is used
+    // only when that fails and nothing was saved yet (rate on 2026-12-15). Ads → Setup can set your own rate.
+    usdInr: 92.27,
     // Day the AdMaven ads went live on each site (IST). "Before vs after ads" compares traffic around it.
     started: { 'models.codelove.in': '2026-12-08', 'downloader.codelove.in': '2026-12-08' },
   },

@@ -272,16 +272,43 @@ td { padding-top: 11px; padding-bottom: 11px; }
 .rev-sites tr.tot td { font-weight: 700; border-bottom: 0; }
 .rev-sites .site-cell .fav { width: 16px; height: 16px; }
 .rev-mx th, .rev-mx td { white-space: nowrap; }
-.rev-mx td.num, .rev-mx th.num { font-size: 14px; }
+.rev-mx td.num { font-size: 14px; }
 .rev-mx td.zero { color: var(--faint); }
 .rev-mx th.site-col { text-transform: none; letter-spacing: 0; font-size: 12px; }
 .rev-mx th:first-child, .rev-mx td:first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); }
 .rev-mx thead th:first-child, .rev-mx tfoot td:first-child { background: var(--surface-2); z-index: 2; }
 .rev-mx .day-tot { font-weight: 700; }
 .rev-mx th:nth-child(2), .rev-mx td:nth-child(2) { border-right: 1px solid var(--border-strong); }
+/* $ on top, ₹ under it (Daily revenue) */
+.m-usd { display: block; }
+.m-inr { display: block; margin-top: 1px; font-size: 11.5px; font-weight: 500; color: var(--muted); font-variant-numeric: tabular-nums; }
+.rev-tbl td.num, .rev-tbl th.num { white-space: nowrap; }
+.rev-tbl tfoot .m-inr { font-weight: 600; }
+.rev-tbl td.zero .m-inr { color: var(--faint); }
+/* By day on a computer: icon column per site; date (left) and total (right) stay put while the sites scroll sideways */
+.rev-wide th.site-col { padding-left: 10px; padding-right: 10px; text-align: right; }
+.rev-ic { display: inline-grid; place-items: center; width: 22px; height: 22px; vertical-align: middle; }
+.rev-ic .fav, .rev-ic .fav-x { width: 20px; height: 20px; border-radius: 5px; }
+.rev-ic .fav-x { display: inline-grid; place-items: center; font-size: 11px; font-weight: 700; background: var(--surface-3); color: var(--ink-2); }
+.rev-wide td.num { font-size: 14px; }
+.rev-wide td.zero { color: var(--faint); }
+.rev-wide > * > tr:not(.rev-sub) > :first-child { position: sticky; left: 0; z-index: 1; background: var(--surface); box-shadow: 1px 0 0 var(--border); }
+.rev-wide > * > tr:not(.rev-sub) > :last-child { position: sticky; right: 0; z-index: 1; background: var(--surface); box-shadow: -1px 0 0 var(--border-strong); }
+/* header / totals: the middle cells sit above body cells (z 2), the date and total cells above everything (z 4) */
+.rev-wide > thead > tr > th, .rev-wide > tfoot > tr > td { z-index: 2; }
+.rev-wide > thead > tr:not(.rev-sub) > :first-child, .rev-wide > thead > tr:not(.rev-sub) > :last-child,
+.rev-wide > tfoot > tr:not(.rev-sub) > :first-child, .rev-wide > tfoot > tr:not(.rev-sub) > :last-child { background: var(--surface-2); z-index: 4; }
+.rev-wide .day-tot, .rev-mx .day-tot { font-weight: 700; }
+.rev-wide > tbody > tr.rev-day:hover > td { background: color-mix(in srgb, var(--accent) 6%, var(--surface)); }
+.rev-wide .rev-sites td { font-size: 13.5px; }
+.rev-tbl tr.rev-sub > td { padding: 0; }
+.rev-sub-in { position: sticky; left: 0; box-sizing: border-box; width: var(--rev-vw, 100%); max-width: 100%; padding: 0 16px 12px 32px; }
+.rev-wide .rev-sub-in { max-width: none; }
+.rev-rate { margin: -8px 0 6px; }
 @media (max-width: 680px) {
   .rev-view { display: none; }
-  .rev-tbl tr.rev-sub > td { padding: 0 12px 10px; white-space: normal; }
+  .rev-sub-in { padding: 0 12px 10px; width: auto; position: static; }
+  .rev-tbl tr.rev-sub > td { padding: 0; white-space: normal; }
   .rev-sites { table-layout: fixed; }
   .rev-sites th, .rev-sites td { white-space: normal; padding-right: 6px; font-size: 12.5px; }
   .rev-sites th:nth-child(4), .rev-sites td:nth-child(4) { display: none; }
