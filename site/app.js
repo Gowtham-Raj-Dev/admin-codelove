@@ -24,7 +24,7 @@
     { src: 'ga', group: 'google', tabLabel: 'Google Analytics', title: 'Google Analytics', ic: 'bars', items: [['overview', 'Overview', 'overview'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live']] },
     { src: 'gsc', group: 'google', tabLabel: 'Google Search', title: 'Google Search', ic: 'search', items: [['overview', 'Keywords', 'key'], ['pages', 'Pages', 'pages'], ['index', 'Index status', 'task'], ['missing', 'Not showing', 'eyeoff']] },
     { src: 'ads', group: 'google', tabLabel: 'AdSense', title: 'AdSense', ic: 'coin', items: [['overview', 'Overview', 'overview'], ['sites', 'Sites & approval', 'verified'], ['setup', 'Setup', 'setup']] },
-    { src: 'am', tabLabel: 'Ads', title: 'Ads', ic: 'trend', items: [['overview', 'AdMaven', 'coin'], ['daily', 'Daily revenue', 'report'], ['impact', 'Before vs after ads', 'trend'], ['countries', 'Countries', 'globe'], ['setup', 'Setup', 'setup']] },
+    { src: 'am', tabLabel: 'Ads', title: 'Ads', ic: 'trend', items: [['status', 'Ads status', 'verified'], ['overview', 'AdMaven', 'coin'], ['daily', 'Daily revenue', 'report'], ['impact', 'Before vs after ads', 'trend'], ['countries', 'Countries', 'globe'], ['setup', 'Setup', 'setup']] },
     { src: 'gm', tabLabel: 'Games', title: 'Game Revenue', ic: 'game', items: [['overview', 'Overview', 'overview'], ['top', 'Most played', 'trend'], ['new', 'New games', 'addlink'], ['reviews', 'Ratings & comments', 'chat'], ['entry', 'Enter revenue', 'coin'], ['portals', 'Partner portals', 'ext']] },
     { src: 'tools', tabLabel: 'Tools', title: 'Tools', ic: 'tool', items: [['overview', 'Site health', 'health'], ['uptime', 'Uptime', 'uptime'], ['checker', 'Page checker', 'fact'], ['broken', 'Broken links', 'linkoff'], ['ranks', 'Rank tracker', 'trend'], ['speed', 'PageSpeed', 'gauge'], ['utm', 'UTM link builder', 'addlink'], ['links', 'Quick links', 'bookmarks']] },
     { src: 'net', tabLabel: 'Network', title: 'Network & Floater', ic: 'globe', items: [['overview', 'Floater & Footer', 'globe'], ['sites', 'Login Sites', 'person'], ['embed', 'Embed & Guide', 'code']] },
@@ -64,7 +64,7 @@
     else if (src === 'usr') { for (const t of ['emails', 'regular', 'searches']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'gm') { for (const t of ['top', 'new', 'reviews', 'entry', 'portals']) if (path.startsWith('/' + t)) tab = t; }
     // #/admaven/admaven and the old #/admaven/adsterra (Adsterra was removed) stay 'overview': the AdMaven page
-    else if (src === 'am') { for (const t of ['countries', 'setup', 'impact', 'daily']) if (path.startsWith('/' + t)) tab = t; }
+    else if (src === 'am') { for (const t of ['countries', 'setup', 'impact', 'daily', 'status']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'net') { for (const t of ['sites', 'embed']) if (path.startsWith('/' + t)) tab = t; }
     if (site) site = site.toLowerCase().replace(/[^a-z0-9.-]/g, '') || null;
     return { src, tab, site, params };
@@ -163,7 +163,7 @@
     const commSites = state.src === 'comm' && state.tab === 'sites';
     const gmEntry = state.src === 'gm' && (state.tab === 'entry' || state.tab === 'portals' || state.tab === 'reviews');
     const ownDaily = state.src === 'own' && state.tab === 'daily';
-    const amSetup = state.src === 'am' && (state.tab === 'setup' || state.tab === 'impact' || state.tab === 'daily'); // Daily revenue has its own From/To on the page
+    const amSetup = state.src === 'am' && (state.tab === 'setup' || state.tab === 'impact' || state.tab === 'daily' || state.tab === 'status'); // Daily revenue has its own From/To on the page; Ads status is not date based
     const netSites = state.src === 'net' && state.tab === 'sites';
     rb.disabled = state.tab === 'live' || state.tab === 'tracker' || ownDaily || repOther || adsOther || gmEntry || amSetup || state.src === 'comm' || (state.src === 'net' && !netSites) || (tools && state.tab !== 'ranks');
     rb.title = rb.disabled ? (repOther ? 'Saved reports keep the range they were made with' : 'This page is not date based') : '';

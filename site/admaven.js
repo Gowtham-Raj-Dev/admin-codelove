@@ -1,6 +1,8 @@
 /* Ads section: AdMaven (the only ad network we use; Adsterra was removed on 2026-12-15).
  *   #/admaven            AdMaven earnings per zone (old #/admaven/admaven and #/admaven/adsterra links land here too)
- *   #/admaven/daily      Daily revenue table (own From/To filter, default since ads started) with totals + CSV
+ *   #/admaven/status     Ads status: every site's ads, why, live check (adstatus.js)
+ *   #/admaven/daily      Daily revenue table (own From/To filter, default since ads started) with totals + CSV;
+ *                        By day (a day opens to its sites + impressions) or By site (matrix), from one call per site
  *   #/admaven/impact     Before vs after ads (our own tracker)
  *   #/admaven/countries  CPM per country                  #/admaven/setup     AdMaven API key
  *
@@ -100,7 +102,9 @@
   async function report(zone, group, from, to, key = getKey()) {
     const ck = [zone, group, from, to].join('|');
     if (cache.has(ck)) return cache.get(ck);
-    const url = `${API}?api_token=${encodeURIComponent(key)}&group_by=${group}&from_date=${from}&to_date=${to}&tags=${encodeURIComponent(zone)}&columns=${COLS}`;
+    // zone: one id, several ids comma-separated (one site), or '' for the whole account (no tags filter)
+    const tags = zone ? `&tags=${encodeURIComponent(zone).replace(/%2C/gi, ',')}` : '';
+    const url = `${API}?api_token=${encodeURIComponent(key)}&group_by=${group}&from_date=${from}&to_date=${to}${tags}&columns=${COLS}`;
     let res;
     try { res = await fetch(url, { cache: 'no-store' }); } catch (e) { throw new Error('Could not reach AdMaven (network or ad blocker): ' + e.message); }
     if (res.status === 401 || res.status === 403) throw Object.assign(new Error('AdMaven did not accept the API key. Check it on Setup.'), { badKey: true });
@@ -138,6 +142,42 @@
     }));
     return out;
   }
+  // ---------- AdMaven revenue per site (Daily revenue page) ----------
+  // group_by=tags is a 500 on AdMaven's side, so: one report_date call per site with tags = all that site's zones
+  // (from config adsStatus + admaven.zones), 4 at a time, plus one call without tags for the whole account.
+  // Whatever the account total has beyond the sites' sum shows as "Other / unassigned" (a zone not in config).
+  // Sites whose zones are all switched off (games sites) are skipped: anything they earned lands in Other.
+  const AD_SITES = (() => {
+    const by = {};
+    const add = (host, zone, used) => { const x = (by[host] ||= { host, zones: [], used: false }); if (!x.zones.includes(zone)) x.zones.push(zone); if (used) x.used = true; };
+    for (const s of (window.ADMIN_CONFIG || {}).adsStatus || []) for (const a of s.ads || []) if (a.zone) add(s.host, a.zone, !!(a.on || a.pending));
+    for (const z of ZONES) add(z.host, z.id, true);
+    return Object.values(by).filter((x) => x.used);
+  })();
+  const SKEY = 'cl_am_bysite', STTL = 10 * 60e3; // sessionStorage, 10 minutes: switching views or pages doesn't ask again
+  const ssAll = () => { try { return JSON.parse(sessionStorage.getItem(SKEY) || '{}') || {}; } catch { return {}; } };
+  const byDate = (rows) => { const d = {}; for (const r of rows) { const x = (d[r.date] ||= { imp: 0, rev: 0 }); x.imp += r.imp; x.rev += r.rev; } return d; };
+  /** { sites: { host: { date: {rev, imp} } }, total: { date: {rev, imp} } | null, errs: [host] } */
+  async function bySite(from, to) {
+    const ck = `${from}|${to}`, all = ssAll();
+    if (all[ck] && Date.now() - all[ck].t < STTL) return all[ck].v;
+    const sites = {}, errs = [], q = [{ host: '', zones: [] }, ...AD_SITES];
+    let total = null, bad = null;
+    await Promise.all(Array.from({ length: 4 }, async () => {
+      while (q.length && !bad) {
+        const s = q.shift();
+        try {
+          const rows = await report(s.zones.join(','), 'report_date', from, to);
+          if (s.host) sites[s.host] = byDate(rows); else total = byDate(rows);
+        } catch (e) { if (e.badKey) bad = e; else if (s.host) errs.push(s.host); }
+      }
+    }));
+    if (bad) throw bad;
+    const v = { sites, total, errs };
+    if (!errs.length) { for (const k of Object.keys(all)) if (Date.now() - all[k].t >= STTL) delete all[k]; all[ck] = { t: Date.now(), v }; try { sessionStorage.setItem(SKEY, JSON.stringify(all)); } catch { /* full */ } }
+    return v;
+  }
+
   function sum(byDay, from, to) {
     const t = { imp: 0, rev: 0, nreq: 0, greq: 0 };
     eachDay(from, to, (d) => { const x = byDay[d]; if (x) { t.imp += x.imp; t.rev += x.rev; t.nreq += x.nreq; t.greq += x.greq; } });
@@ -223,38 +263,68 @@
     return { from, to, preset: s.preset || 'since' };
   }
   let revSort = { k: 'date', asc: false };
+  const VKEY = 'cl_rev_view'; // 'day' (rows open to a per-site list) or 'site' (matrix); phones always use 'day'
+  const openDays = new Set();
+  const siteShort = (h) => h.split('.')[0] === 'codelove' ? 'codelove.in' : h.split('.')[0];
   async function viewDaily(alive) {
     const amOn = !!getKey();
     const F = revRange(), today = CL.iso(CL.istToday());
-    const soft = (p) => p.catch((e) => ({ __err: e.message }));
+    const soft = (p) => p.catch((e) => ({ __err: e.message, badKey: e.badKey }));
     const [am, gr] = await Promise.all([
-      amOn ? soft(daily(F.from, F.to)) : null,
+      amOn ? soft(bySite(F.from, F.to)) : null,
       loadGameRev(),
     ]);
     if (!alive()) return;
+    const amOk = !!(am && !am.__err);
     const rows = [];
     eachDay(F.from, F.to, (d) => {
       const g = gr[d] || { pg: 0, gm: 0 };
-      const r = { date: d, am: 0, pg: g.pg, gm: g.gm, imp: 0 };
-      if (am && !am.__err) for (const z of ZONES) { const x = (am[z.id] || {})[d]; if (x) { r.am += x.rev; r.imp += x.imp; } }
+      const r = { date: d, am: 0, imp: 0, pg: g.pg, gm: g.gm, sites: {}, other: null };
+      if (amOk) {
+        const s = { rev: 0, imp: 0 };
+        for (const [h, days] of Object.entries(am.sites)) { const x = days[d]; if (x && (x.rev || x.imp)) { r.sites[h] = x; s.rev += x.rev; s.imp += x.imp; } }
+        r.am = s.rev; r.imp = s.imp;
+        // the account total (no tags) wins when it is above what the sites add up to: the gap is "Other / unassigned"
+        const t = am.total && am.total[d];
+        if (t && t.rev >= s.rev - 0.005 && (t.rev - s.rev > 0.005 || t.imp > s.imp)) {
+          r.other = { rev: Math.max(0, t.rev - s.rev), imp: Math.max(0, t.imp - s.imp) };
+          r.am = Math.max(t.rev, s.rev); r.imp = Math.max(t.imp, s.imp);
+        }
+      }
       r.rev = r.am + r.pg + r.gm;
       if (r.rev || r.imp) rows.push(r);
     });
-    const amActive = amOn && am && !am.__err;
     const pgActive = rows.some((r) => r.pg > 0);
     const gmActive = rows.some((r) => r.gm > 0);
     const activeSources = [
-      ['am', 'AdMaven', amActive],
+      ['am', 'AdMaven', amOk],
       ['pg', 'Playgama', pgActive],
       ['gm', 'GameMonetize', gmActive],
     ].filter(([, , on]) => on).map(([k, l]) => [k, l]);
     const showSources = activeSources.length > 1 ? activeSources : [];
-    const tot = rows.reduce((a, r) => ({ am: a.am + r.am, pg: a.pg + r.pg, gm: a.gm + r.gm, rev: a.rev + r.rev }), { am: 0, pg: 0, gm: 0, rev: 0 });
-    const cols = [['date', 'Report date'], ...showSources, ['rev', 'Total revenue']];
-    const errs = [am && am.__err ? `AdMaven: ${am.__err}` : ''].filter(Boolean);
+    // sites that earned in this range, biggest first
+    const siteTot = {};
+    for (const r of rows) for (const [h, x] of Object.entries(r.sites)) { const t = (siteTot[h] ||= { rev: 0, imp: 0 }); t.rev += x.rev; t.imp += x.imp; }
+    const siteCols = Object.keys(siteTot).sort((a, b) => siteTot[b].rev - siteTot[a].rev || siteTot[b].imp - siteTot[a].imp);
+    const otherTot = rows.reduce((a, r) => (r.other ? { rev: a.rev + r.other.rev, imp: a.imp + r.other.imp } : a), { rev: 0, imp: 0 });
+    const hasOther = rows.some((r) => r.other);
+    const tot = rows.reduce((a, r) => ({ am: a.am + r.am, pg: a.pg + r.pg, gm: a.gm + r.gm, rev: a.rev + r.rev, imp: a.imp + r.imp }), { am: 0, pg: 0, gm: 0, rev: 0, imp: 0 });
+    const phone = matchMedia('(max-width: 680px)').matches;
+    const mode = !phone && CL.store.get(VKEY) === 'site' && (siteCols.length || hasOther) ? 'site' : 'day';
+    // columns: [key, label, total, title]
+    const cols = mode === 'site'
+      // Day total second, so it stays in view when many sites make the table scroll sideways
+      ? [['date', 'Report date'], ['rev', 'Day total', tot.rev], ...siteCols.map((h) => ['s:' + h, siteShort(h), siteTot[h].rev, h]), ...(hasOther ? [['other', 'Other / unassigned', otherTot.rev, 'Revenue AdMaven counted for zones that are not in config.js']] : []),
+        ...(pgActive ? [['pg', 'Playgama', tot.pg]] : []), ...(gmActive ? [['gm', 'GameMonetize', tot.gm]] : [])]
+      : [['date', 'Report date'], ...showSources.map(([k, l]) => [k, l, tot[k]]), ['rev', 'Total revenue', tot.rev]];
+    if (!cols.some(([k]) => k === revSort.k)) revSort = { k: 'date', asc: false };
+    const val = (r, k) => (k === 'date' ? r.date : k.startsWith('s:') ? (r.sites[k.slice(2)] || { rev: 0 }).rev : k === 'other' ? (r.other ? r.other.rev : 0) : r[k] || 0);
+
+    const errs = [am && am.__err ? `AdMaven: ${am.__err}` : '', amOk && am.errs.length ? `AdMaven could not send ${am.errs.length === 1 ? 'one site' : am.errs.length + ' sites'} (${am.errs.map(siteShort).join(', ')}): their money is counted in "Other / unassigned". Reload to try again.` : ''].filter(Boolean);
     const chip = (v, label) => `<button type="button" class="chip" data-p="${v}" aria-pressed="${F.preset === v}">${label}</button>`;
+    const vchip = (v, label) => `<button type="button" class="chip" data-view="${v}" aria-pressed="${mode === v}">${label}</button>`;
     const subParts = activeSources.map(([, l]) => l);
-    const subText = `Revenue for each day · ${subParts.length ? subParts.join(' + ') : 'AdMaven'} · ads started ${esc(CL.fmtDate(SINCE))}`;
+    const subText = `Revenue for each day${amOk ? ' and each site' : ''} · ${subParts.length ? subParts.join(' + ') : 'AdMaven'} · ads started ${esc(CL.fmtDate(SINCE))}`;
 
     paint(pageHead(EYEBROW, 'Daily revenue', subText, `${dashBtn} <a class="btn" href="${CL.link({ src: 'gm', tab: 'entry' })}">${icon('coin')}Games entry</a>`)
       + (!amOn && !pgActive && !gmActive ? `<div class="banner warn">${icon('key')}<div><b>AdMaven is not connected yet.</b> Add the AdMaven API key on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>.</div></div>` : '')
@@ -263,30 +333,51 @@
           <label>From<input type="date" name="from" min="${SINCE}" max="${today}" value="${F.from}"></label>
           <label>To<input type="date" name="to" min="${SINCE}" max="${today}" value="${F.to}"></label>
           <div class="chips">${chip('since', 'Since ' + esc(CL.fmtDate(SINCE)))}${chip('7', 'Last 7 days')}${chip('month', 'This month')}</div>
+          ${amOk ? `<div class="chips rev-view" role="group" aria-label="View">${vchip('day', 'By day')}${vchip('site', 'By site')}</div>` : ''}
           <button class="btn" type="button" data-act="csv">${icon('download')}CSV</button>
         </form>
-        <section class="card rev-card"><div class="table-wrap"><table class="rev-tbl">
-          <thead><tr>${cols.map(([k, l]) => `<th data-k="${k}" class="${k === 'date' ? '' : 'num'}${revSort.k === k ? ' sorted' + (revSort.asc ? ' asc' : '') : ''}" tabindex="0" aria-sort="${revSort.k === k ? (revSort.asc ? 'ascending' : 'descending') : 'none'}">${l}</th>`).join('')}</tr></thead>
-          <tbody></tbody>
-          <tfoot><tr><td>Total rows ${num(rows.length)}</td>${showSources.map(([k]) => `<td class="num">${money2(tot[k])}</td>`).join('')}<td class="num">${money2(tot.rev)}</td></tr></tfoot>
-        </table></div></section>
+        <section class="card rev-card"><div class="table-wrap"><table class="rev-tbl${mode === 'site' ? ' rev-mx' : ''}"></table></div></section>
+        ${amOk && mode === 'day' && rows.length ? '<p class="note">Click a day to see which sites earned it, with impressions.</p>' : ''}
         ${tzNote}`);
 
-    const tbody = $('.rev-tbl tbody', app);
+    const tbl = $('.rev-tbl', app);
+    const subList = (r) => {
+      const list = Object.entries(r.sites).sort((a, b) => b[1].rev - a[1].rev || b[1].imp - a[1].imp)
+        .map(([h, x]) => [`<span class="site-cell" title="${esc(h)}">${CL.favicon(h)}<span>${esc(phone ? siteShort(h) : h)}</span></span>`, x.rev, x.imp]);
+      if (r.other) list.push(['<span title="Zones that are not in config.js">Other / unassigned</span>', r.other.rev, r.other.imp]);
+      if (r.pg) list.push(['Playgama (games)', r.pg, null]);
+      if (r.gm) list.push(['GameMonetize (games)', r.gm, null]);
+      return `<table class="rev-sites"><thead><tr><th>Site</th><th class="num">Revenue</th><th class="num">Impressions</th><th class="num">CPM</th></tr></thead><tbody>
+        ${list.map(([n, rev, imp]) => `<tr><td>${n}</td><td class="num">${money2(rev)}</td><td class="num">${imp == null ? '–' : num(imp)}</td><td class="num">${imp ? usd(cpm(rev, imp)) : '–'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No AdMaven numbers for this day</td></tr>'}
+        <tr class="tot"><td>Day total</td><td class="num">${money2(r.rev)}</td><td class="num">${num(r.imp)}</td><td class="num">${r.imp ? usd(cpm(r.am, r.imp)) : ''}</td></tr></tbody></table>`;
+    };
     const draw = () => {
-      const d = rows.slice().sort((a, b) => { const r = revSort.k === 'date' ? a.date.localeCompare(b.date) : a[revSort.k] - b[revSort.k]; return revSort.asc ? r : -r; });
-      tbody.innerHTML = d.map((r) => `<tr><td>${ddmmyyyy(r.date)}</td>${showSources.map(([k]) => `<td class="num">${money2(r[k])}</td>`).join('')}<td class="num">${money2(r.rev)}</td></tr>`).join('')
-        || `<tr><td colspan="${cols.length}" class="empty-row">No revenue in these dates yet</td></tr>`;
-      $$('.rev-tbl th', app).forEach((th) => {
-        const on = th.dataset.k === revSort.k;
-        th.classList.toggle('sorted', on); th.classList.toggle('asc', on && revSort.asc);
-        th.setAttribute('aria-sort', on ? (revSort.asc ? 'ascending' : 'descending') : 'none');
-      });
+      const d = rows.slice().sort((a, b) => { const x = val(a, revSort.k), y = val(b, revSort.k); const c = revSort.k === 'date' ? x.localeCompare(y) : x - y; return revSort.asc ? c : -c; });
+      const head = `<thead><tr>${cols.map(([k, l, , title]) => `<th data-k="${esc(k)}" class="${k === 'date' ? '' : 'num'}${k.startsWith('s:') ? ' site-col' : ''}${revSort.k === k ? ' sorted' + (revSort.asc ? ' asc' : '') : ''}" tabindex="0" aria-sort="${revSort.k === k ? (revSort.asc ? 'ascending' : 'descending') : 'none'}"${title ? ` title="${esc(title)}"` : ''}>${esc(l)}</th>`).join('')}</tr></thead>`;
+      const cell = (r, k) => {
+        if (k === 'date') return `<td>${mode === 'day' && amOk ? `<button type="button" class="rev-tog" aria-expanded="${openDays.has(r.date)}">${ddmmyyyy(r.date)}${icon('chev')}</button>` : ddmmyyyy(r.date)}</td>`;
+        const v = val(r, k);
+        const imp = k.startsWith('s:') ? (r.sites[k.slice(2)] || {}).imp : k === 'other' && r.other ? r.other.imp : null;
+        return `<td class="num${mode === 'site' && !v ? ' zero' : ''}${k === 'rev' && mode === 'site' ? ' day-tot' : ''}"${imp ? ` title="${num(imp)} impressions"` : ''}>${money2(v)}</td>`;
+      };
+      const body = d.map((r) => {
+        const open = mode === 'day' && amOk && openDays.has(r.date);
+        return `<tr class="${mode === 'day' && amOk ? 'rev-day' : ''}${open ? ' open' : ''}" data-d="${r.date}">${cols.map(([k]) => cell(r, k)).join('')}</tr>`
+          + (open ? `<tr class="rev-sub"><td colspan="${cols.length}">${subList(r)}</td></tr>` : '');
+      }).join('') || `<tr><td colspan="${cols.length}" class="empty-row">No revenue in these dates yet</td></tr>`;
+      const foot = `<tfoot><tr><td>Total rows ${num(rows.length)}</td>${cols.slice(1).map(([k, , t]) => `<td class="num">${money2(t)}</td>`).join('')}</tr></tfoot>`;
+      tbl.innerHTML = head + `<tbody>${body}</tbody>` + foot;
     };
     const sortBy = (k) => { revSort = revSort.k === k ? { k, asc: !revSort.asc } : { k, asc: false }; draw(); };
-    $$('.rev-tbl th', app).forEach((th) => {
-      th.addEventListener('click', () => sortBy(th.dataset.k));
-      th.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sortBy(th.dataset.k); } });
+    tbl.addEventListener('click', (e) => {
+      const th = e.target.closest('th[data-k]');
+      if (th && th.closest('.rev-tbl') === tbl) { sortBy(th.dataset.k); return; }
+      const tr = e.target.closest('tr.rev-day');
+      if (tr) { const k = tr.dataset.d; if (openDays.has(k)) openDays.delete(k); else openDays.add(k); draw(); }
+    });
+    tbl.addEventListener('keydown', (e) => {
+      const th = e.target.closest('th[data-k]');
+      if (th && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); sortBy(th.dataset.k); }
     });
     draw();
 
@@ -299,13 +390,18 @@
       reload({ preset: 'custom', from: f, to: t });
     });
     $$('.chip[data-p]', form).forEach((c) => c.addEventListener('click', () => reload({ preset: c.dataset.p })));
+    // switching the view uses the numbers already loaded (and cached in sessionStorage): no new AdMaven calls
+    $$('.chip[data-view]', form).forEach((c) => c.addEventListener('click', () => { if (c.dataset.view === mode) return; CL.store.set(VKEY, c.dataset.view); viewDaily(alive); }));
     $('[data-act=csv]', form).addEventListener('click', () => {
-      const head = cols.map(([, l]) => l).join(',');
-      const line = (r) => [ddmmyyyy(r.date), ...showSources.map(([k]) => r[k].toFixed(2)), r.rev.toFixed(2)].join(',');
-      const csv = [head, ...rows.map(line), [`Total rows ${rows.length}`, ...showSources.map(([k]) => tot[k].toFixed(2)), tot.rev.toFixed(2)].join(',')].join('\n');
+      const q = (s) => (/[",\n]/.test(s) ? `"${String(s).replace(/"/g, '""')}"` : s);
+      const csvCols = mode === 'site' ? cols.map(([k, l, , title]) => [k, k.startsWith('s:') ? title : l]) : cols;
+      const head = csvCols.map(([, l]) => q(l)).join(',');
+      const sorted = rows.slice().sort((a, b) => b.date.localeCompare(a.date));
+      const line = (r) => [ddmmyyyy(r.date), ...csvCols.slice(1).map(([k]) => Number(val(r, k)).toFixed(2))].join(',');
+      const csv = [head, ...sorted.map(line), [`Total rows ${rows.length}`, ...cols.slice(1).map(([, , t]) => Number(t).toFixed(2))].join(',')].join('\n');
       const a = document.createElement('a');
       a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-      a.download = `ads-revenue_${F.from}_${F.to}.csv`;
+      a.download = `ads-revenue_${mode === 'site' ? 'by-site_' : ''}${F.from}_${F.to}.csv`;
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     });
@@ -490,6 +586,8 @@
 
   // ---------- route ----------
   async function route({ R, alive, tab }) {
+    // Ads status (adstatus.js) needs no key and no sign-in
+    if (tab === 'status' && window.ADSTATUS) return ADSTATUS.route();
     // keys saved from another device (Firestore keys/ads) come in first
     if (!getKey()) { loading('Loading ad keys…'); await ADKEYS.pull(); if (!alive()) return; }
     if (tab === 'setup') return viewSetup(alive);
@@ -519,5 +617,5 @@
   }
 
   ADKEYS.pull(); // so the sidebar's connection dot is right on a new device
-  window.ADMAVEN = { route, clear: () => { cache.clear(); }, hasKey: () => !!getKey() };
+  window.ADMAVEN = { route, clear: () => { cache.clear(); try { sessionStorage.removeItem(SKEY); } catch { /* ignore */ } }, hasKey: () => !!getKey() };
 })();
