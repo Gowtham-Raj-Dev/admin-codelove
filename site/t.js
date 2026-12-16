@@ -1023,7 +1023,23 @@
     }).catch(function () { });
   }
 
-  function start() { visit(true); checkUser(); askSetup(); networkSetup(); }
+  // ---------- AdMaven close button ----------
+  // Sites with the shared loader load admin.codelove.in/am.js themselves (window.CL_AM). On pages that load AdMaven
+  // the old way (zone scripts straight in the page), load am.js in watch mode: it only makes the Floater's X close it.
+  function adsWatch() {
+    var check = function () {
+      if (window.__clAm || window.CL_AM || window.top !== window.self) return;
+      if (!document.querySelector('script[src*="lzcod="],script[src*="wbbcd="]')) return;
+      var s = document.createElement('script');
+      s.async = true;
+      s.src = 'https://admin.codelove.in/am.js';
+      document.head.appendChild(s);
+    };
+    var later = function () { setTimeout(check, 2500); setTimeout(check, 8000); };
+    if (document.readyState === 'complete') later(); else addEventListener('load', later, { once: true });
+  }
+
+  function start() { visit(true); checkUser(); askSetup(); networkSetup(); try { adsWatch(); } catch (e) { } }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', start);
   else start();
 })();

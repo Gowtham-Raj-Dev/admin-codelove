@@ -57,11 +57,121 @@
   window.ADKEYS = { pull, push, get: (k) => ls(k) };
 })();
 
+/* ADSW: the AdMaven on/off switches. One public-read, owner-write Firestore doc mt/admaven_switch
+ *   { on: true, s: label, b: JSON { s: { host: { off: 1, z: { zoneId: 1|0 } } }, cl: { on: 1|0, h: hours }, at }, at }
+ * that admin.codelove.in/am.js reads on every site (cached 5 minutes per visitor). A zone with no entry keeps the
+ * site's own default (config.js adsStatus `on` = what the site's code does). The doc fits the existing mt/ rules. */
+(() => {
+  'use strict';
+  const FB = (window.ADMIN_CONFIG || {}).firebase || {};
+  const READ = `https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents/mt/admaven_switch?key=${FB.apiKey}`;
+  const blank = () => ({ s: {}, cl: { on: 1, h: 1 }, at: 0 });
+  function norm(v) {
+    const o = blank();
+    if (!v || typeof v !== 'object') return o;
+    if (v.s && typeof v.s === 'object') o.s = v.s;
+    if (v.cl && typeof v.cl === 'object') {
+      const h = Number(v.cl.h);
+      o.cl = { on: v.cl.on === 0 || v.cl.on === false ? 0 : 1, h: Number.isFinite(h) && h >= 0 && h <= 168 ? h : 1 };
+    }
+    o.at = Number(v.at) || 0;
+    return o;
+  }
+  let cur = null, inflight = null;
+  /** The switches as saved (public read, no sign-in needed). */
+  function load(force) {
+    if (cur && !force) return Promise.resolve(cur);
+    if (inflight) return inflight;
+    inflight = fetch(READ, { cache: 'no-store' }).then(async (r) => {
+      if (r.status === 404) return blank();
+      if (!r.ok) throw new Error(`Couldn't read the ad switches (HTTP ${r.status}).`);
+      const j = await r.json();
+      let v = {};
+      try { v = JSON.parse((j.fields && j.fields.b && j.fields.b.stringValue) || '{}'); } catch { v = {}; }
+      return norm(v);
+    }).then((v) => (cur = v)).finally(() => { inflight = null; });
+    return inflight;
+  }
+  const entry = (host) => (cur && cur.s && cur.s[host]) || {};
+  const override = (host, zone) => { const z = entry(host).z; return z && (z[zone] === 0 || z[zone] === 1) ? z[zone] : null; };
+  const siteOff = (host) => !!entry(host).off;
+  /** Is this zone running now: site switch, then the zone's own switch, then the site's default. */
+  const zoneOn = (host, zone, def) => { if (siteOff(host)) return false; const o = override(host, zone); return o === null ? !!def : !!o; };
+  /** Change the switches (mut gets a copy) and save them. Owner only. */
+  async function save(mut) {
+    OWN.init();
+    const user = await OWN.authReady();
+    if (!user) throw new Error('Sign in first (Analytics → Sign in): only the owner can switch ads.');
+    await load(true);
+    const next = norm(JSON.parse(JSON.stringify(cur || blank())));
+    mut(next);
+    for (const [h, s] of Object.entries(next.s)) {
+      if (!s || typeof s !== 'object') { delete next.s[h]; continue; }
+      if (s.z) { for (const k of Object.keys(s.z)) if (s.z[k] !== 0 && s.z[k] !== 1) delete s.z[k]; if (!Object.keys(s.z).length) delete s.z; }
+      if (!s.off) delete s.off;
+      if (!Object.keys(s).length) delete next.s[h];
+    }
+    next.at = Date.now();
+    const b = JSON.stringify({ s: next.s, cl: next.cl, at: next.at });
+    if (b.length > 5000) throw new Error('Too many switches to save in one place (5,000 characters).');
+    await OWN.db().collection('mt').doc('admaven_switch').set({ on: true, s: 'AdMaven switches (read by admin.codelove.in/am.js)', b, at: next.at });
+    cur = next;
+    window.dispatchEvent(new Event('cl-adsw'));
+    return cur;
+  }
+  /** One zone on or off. Equal to the site's default = the entry is removed (the site decides again). */
+  // zones: [{id, def}] of that site. Turning one zone on while the whole site is off keeps its other zones off.
+  const setZone = (host, zone, want, zones) => save((n) => {
+    const s = (n.s[host] ||= {});
+    s.z ||= {};
+    const put = (z, on) => { if (!!on === !!z.def) delete s.z[z.id]; else s.z[z.id] = on ? 1 : 0; };
+    if (want && s.off) { for (const z of zones) if (z.id !== zone) put(z, false); delete s.off; }
+    const me = zones.find((z) => z.id === zone) || { id: zone, def: false };
+    put(me, want);
+  });
+  /** The whole site. Turning a site on whose zones are all off switches its Floater (or first zone) on. */
+  const setSite = (host, want, zones) => save((n) => {
+    const s = (n.s[host] ||= {});
+    if (!want) { s.off = 1; return; }
+    delete s.off;
+    const anyOn = zones.some((z) => { const o = s.z && (s.z[z.id] === 0 || s.z[z.id] === 1) ? s.z[z.id] : null; return o === null ? z.def : !!o; });
+    if (!anyOn && zones.length) {
+      const z = zones.find((x) => x.t === 'floater') || zones[0];
+      s.z ||= {};
+      if (z.def) delete s.z[z.id]; else s.z[z.id] = 1;
+    }
+  });
+  const setClose = (on, h) => save((n) => { n.cl = { on: on ? 1 : 0, h }; });
+  window.ADSW = { load, get: () => cur, override, siteOff, zoneOn, setZone, setSite, setClose };
+})();
+
 (() => {
   'use strict';
   const { $, $$, num, compact, esc, icon, pageHead, loading, paint, table, kpiChart, deltaHtml, eachDay, rangeText } = CL;
   const AM = (window.ADMIN_CONFIG || {}).admaven || {};
-  const ZONES = AM.zones || [];
+  // Every AdMaven zone on every site, from config.js adsStatus (the single list; `def` = what the site's code does)
+  // plus anything only in admaven.zones. FMT names the formats.
+  const FMT = { pop: 'Pop', floater: 'Floater', push: 'In-page push', inter: 'Interstitial', lightbox: 'LightBox' };
+  const AM_SITES = (() => {
+    const by = new Map();
+    for (const s of (window.ADMIN_CONFIG || {}).adsStatus || []) {
+      const zs = (s.ads || []).filter((a) => a.zone);
+      if (!zs.length) continue;
+      by.set(s.host, { host: s.host, since: s.since || '', note: s.note || '', zones: zs.map((a) => ({ id: String(a.zone), t: a.t, format: FMT[a.t] || a.t, def: !!a.on, pending: a.pending || '' })) });
+    }
+    for (const z of AM.zones || []) {
+      const x = by.get(z.host) || { host: z.host, since: '', note: '', zones: [] };
+      if (!x.zones.some((y) => y.id === String(z.id))) x.zones.push({ id: String(z.id), t: z.t || '', format: z.format || '', def: true, pending: '' });
+      by.set(z.host, x);
+    }
+    return [...by.values()];
+  })();
+  const ZONES = AM_SITES.flatMap((s) => s.zones.map((z) => ({ ...z, host: s.host })));
+  /** Run fn over items, n at a time. */
+  async function pool(items, n, fn) {
+    const q = items.slice();
+    await Promise.all(Array.from({ length: Math.min(n, q.length) }, async () => { while (q.length) { const x = q.shift(); await fn(x); } }));
+  }
   const FLOORS = AM.floors || {};
   const SINCE = AM.since || '2026-12-08';
   const DASH = AM.dash || 'https://publishers.ad-maven.com/statistics';
@@ -133,13 +243,20 @@
       return {};
     }
   }
-  async function daily(from, to) {
+  /** Daily totals per zone: { zoneId: { 'YYYY-MM-DD': {imp, rev, nreq, greq} } }. Only zones that run now or by
+   *  default are asked (a zone that is off and was never on has nothing to report); 6 calls at a time. */
+  async function daily(from, to, zones = ZONES) {
     const out = {};
-    await Promise.all(ZONES.map(async (z) => {
-      const rows = await report(z.id, 'report_date', from, to);
-      const d = (out[z.id] = {});
-      for (const r of rows) { const x = (d[r.date] ||= { imp: 0, rev: 0, nreq: 0, greq: 0 }); x.imp += r.imp; x.rev += r.rev; x.nreq += r.nreq; x.greq += r.greq; }
-    }));
+    let bad = null;
+    await pool(zones, 6, async (z) => {
+      if (bad) return;
+      try {
+        const rows = await report(z.id, 'report_date', from, to);
+        const d = (out[z.id] = {});
+        for (const r of rows) { const x = (d[r.date] ||= { imp: 0, rev: 0, nreq: 0, greq: 0 }); x.imp += r.imp; x.rev += r.rev; x.nreq += r.nreq; x.greq += r.greq; }
+      } catch (e) { if (e.badKey) bad = e; else out[z.id] = { __err: true }; }
+    });
+    if (bad) throw bad;
     return out;
   }
   // ---------- AdMaven revenue per site (Daily revenue page) ----------
@@ -151,17 +268,20 @@
     const by = {};
     const add = (host, zone, used) => { const x = (by[host] ||= { host, zones: [], used: false }); if (!x.zones.includes(zone)) x.zones.push(zone); if (used) x.used = true; };
     for (const s of (window.ADMIN_CONFIG || {}).adsStatus || []) for (const a of s.ads || []) if (a.zone) add(s.host, a.zone, !!(a.on || a.pending));
-    for (const z of ZONES) add(z.host, z.id, true);
-    return Object.values(by).filter((x) => x.used);
+    for (const z of AM.zones || []) add(z.host, String(z.id), true);
+    return Object.values(by);
   })();
-  const SKEY = 'cl_am_bysite', STTL = 10 * 60e3; // sessionStorage, 10 minutes: switching views or pages doesn't ask again
+  // sites to ask AdMaven about: any zone on by default, or switched on from the admin
+  const usedSites = () => AD_SITES.filter((x) => x.used || x.zones.some((id) => window.ADSW && ADSW.get() && ADSW.override(x.host, id) === 1));
+  const SKEY = 'cl_am_bysite2', STTL = 10 * 60e3; // sessionStorage, 10 minutes: switching views or pages doesn't ask again
   const ssAll = () => { try { return JSON.parse(sessionStorage.getItem(SKEY) || '{}') || {}; } catch { return {}; } };
-  const byDate = (rows) => { const d = {}; for (const r of rows) { const x = (d[r.date] ||= { imp: 0, rev: 0 }); x.imp += r.imp; x.rev += r.rev; } return d; };
+  const byDate = (rows) => { const d = {}; for (const r of rows) { const x = (d[r.date] ||= { imp: 0, rev: 0, req: 0 }); x.imp += r.imp; x.rev += r.rev; x.req += r.greq || 0; } return d; };
   /** { sites: { host: { date: {rev, imp} } }, total: { date: {rev, imp} } | null, errs: [host] } */
   async function bySite(from, to) {
     const ck = `${from}|${to}`, all = ssAll();
     if (all[ck] && Date.now() - all[ck].t < STTL) return all[ck].v;
-    const sites = {}, errs = [], q = [{ host: '', zones: [] }, ...AD_SITES];
+    await ADSW.load().catch(() => null);
+    const sites = {}, errs = [], q = [{ host: '', zones: [] }, ...usedSites()];
     let total = null, bad = null;
     await Promise.all(Array.from({ length: 4 }, async () => {
       while (q.length && !bad) {
@@ -195,53 +315,175 @@
       + `<div class="banner warn">${icon('key')}<div><b>No API key yet.</b> In AdMaven open Settings → <b>API Key</b>, copy it and paste it on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>. Saved once, it works on every device you sign in on.</div></div>`, false);
   }
 
-  async function viewOverview(R, alive) {
-    const all = await daily(R.prevStart, R.end);
-    if (!alive()) return;
-    const per = ZONES.map((z) => ({ z, c: sum(all[z.id] || {}, R.start, R.end), p: sum(all[z.id] || {}, R.prevStart, R.prevEnd) }));
-    const c = per.reduce((a, x) => ({ imp: a.imp + x.c.imp, rev: a.rev + x.c.rev, nreq: a.nreq + x.c.nreq, greq: a.greq + x.c.greq }), { imp: 0, rev: 0, nreq: 0, greq: 0 });
-    const p = per.reduce((a, x) => ({ imp: a.imp + x.p.imp, rev: a.rev + x.p.rev, nreq: a.nreq + x.p.nreq, greq: a.greq + x.p.greq }), { imp: 0, rev: 0, nreq: 0, greq: 0 });
-    const empty = !c.imp && !c.rev && !c.greq;
+  // ---------- AdMaven: every site, its zones, money and on/off switches ----------
+  const OKEY = 'cl_am_ov_f';
+  let OF = (() => { try { const f = JSON.parse(CL.store.get(OKEY) || '{}') || {}; return { q: typeof f.q === 'string' ? f.q : '', st: ['on', 'off'].includes(f.st) ? f.st : 'all' }; } catch { return { q: '', st: 'all' }; } })();
+  const NAMES = (window.ADMIN_CONFIG || {}).siteNames || {};
+  const siteName = (h) => NAMES[h] || h.split('.')[0];
+  const busy = new Set(); // switches being saved: 'host' or 'host|zone' or 'close'
+  const swBtn = (on, attrs, label, dis) => `<button type="button" class="sw${on ? ' on' : ''}" role="switch" aria-checked="${on}" aria-label="${esc(label)}"${dis ? ' disabled' : ''} ${attrs}><span class="sw-k"></span></button>`;
+  let ovListen = null;
+  const liveOf = (h) => (window.ADSTATUS && ADSTATUS.live ? ADSTATUS.live(h) : null);
 
-    const card = ({ z, c: s, p: q }) => `<section class="card">
-        <div class="card-head"><h2>${CL.favicon(z.host)} ${esc(z.host)}</h2><span class="pill">${esc(z.format || '')}</span></div>
-        <div class="gm-big"><span class="gm-big-v">${usd(s.rev)}</span><span class="gm-big-l">earned · ${deltaHtml(s.rev, q.rev)}</span></div>
-        <dl class="gm-dl">
-          <div><dt>Impressions</dt><dd>${num(s.imp)} ${deltaHtml(s.imp, q.imp)}</dd></div>
-          <div><dt>CPM (per 1,000)</dt><dd>${s.imp ? usd(cpm(s.rev, s.imp)) : '–'}</dd></div>
-          <div><dt>Requests</dt><dd>${num(s.greq)} <span class="muted">· ${num(s.nreq)} net</span></dd></div>
-          <div><dt>Zone</dt><dd><code>${esc(z.id)}</code></dd></div>
+  async function viewOverview(R, alive) {
+    const sw = await ADSW.load().catch(() => null);
+    if (!alive()) return;
+    const isOn = (s, z) => ADSW.zoneOn(s.host, z.id, z.def);
+    // ask AdMaven only for zones that run now, run by default, or were switched from here
+    const ask = ZONES.filter((z) => z.def || z.pending || isOn({ host: z.host }, z) || (sw && ADSW.override(z.host, z.id) !== null));
+    const all = await daily(R.prevStart, R.end, ask);
+    if (!alive()) return;
+    const zsum = (id, a, b) => sum(all[id] || {}, a, b);
+    const sites = AM_SITES.map((s) => {
+      const zs = s.zones.map((z) => ({ ...z, on: isOn(s, z), ov: ADSW.override(s.host, z.id), c: zsum(z.id, R.start, R.end), p: zsum(z.id, R.prevStart, R.prevEnd), asked: !!all[z.id], err: !!(all[z.id] && all[z.id].__err) }));
+      const add = (k) => zs.reduce((a, z) => ({ imp: a.imp + z[k].imp, rev: a.rev + z[k].rev, nreq: a.nreq + z[k].nreq, greq: a.greq + z[k].greq }), { imp: 0, rev: 0, nreq: 0, greq: 0 });
+      return { ...s, zs, on: zs.some((z) => z.on), off: ADSW.siteOff(s.host), c: add('c'), p: add('p') };
+    }).sort((a, b) => (b.on - a.on) || (b.c.rev - a.c.rev) || (b.c.imp - a.c.imp) || siteName(a.host).localeCompare(siteName(b.host)));
+    const tot = (k) => sites.reduce((a, s) => ({ imp: a.imp + s[k].imp, rev: a.rev + s[k].rev, nreq: a.nreq + s[k].nreq, greq: a.greq + s[k].greq }), { imp: 0, rev: 0, nreq: 0, greq: 0 });
+    const c = tot('c'), p = tot('p');
+    const empty = !c.imp && !c.rev && !c.greq;
+    const nOn = sites.filter((s) => s.on).length, zOn = sites.reduce((a, s) => a + s.zs.filter((z) => z.on).length, 0);
+    const cl = (sw && sw.cl) || { on: 1, h: 1 };
+    const signed = !!(OWN.user && OWN.user());
+    const errs = ZONES.filter((z) => all[z.id] && all[z.id].__err).length;
+
+    const zoneRow = (s, z) => {
+      const k = s.host + '|' + z.id;
+      const nums = z.c.imp || z.c.rev ? `<b>${usd(z.c.rev)}</b><span>${num(z.c.imp)} imp · ${num(z.c.greq)} req${z.c.imp ? ` · CPM ${usd(cpm(z.c.rev, z.c.imp))}` : ''}</span>` : z.err ? '<span class="warn-t">couldn\'t load</span>' : z.c.greq ? `<span class="warn-t" title="The page asked AdMaven for ads, but no impression was counted.">${num(z.c.greq)} requests · 0 shown</span>` : `<span>${z.on ? 'no impressions yet' : z.asked ? 'nothing in this range' : 'off'}</span>`;
+      const tag = z.ov !== null ? '<span class="amz-tag" title="Switched here in the admin. Switch it back to the site\'s default to remove this.">set here</span>' : z.pending ? `<span class="amz-tag warn" title="${esc(z.pending)}">not live yet</span>` : '';
+      return `<li class="amz${z.on ? ' on' : ''}">
+          <span class="amz-f"><span class="amz-dot" aria-hidden="true"></span><b>${esc(z.format || z.t)}</b><code>${esc(z.id)}</code>${tag}</span>
+          <span class="amz-n">${nums}</span>
+          ${swBtn(z.on, `data-act="zone" data-host="${esc(s.host)}" data-zone="${esc(z.id)}"`, `${z.format} ${z.id} on ${s.host}`, busy.has(k) || busy.has(s.host))}
+        </li>`;
+    };
+    const support = (s) => {
+      const r = liveOf(s.host);
+      if (!r) return `<span class="amc-rs" title="Ads status → Check live tells whether this site reads these switches.">${icon('info')}Switch support not checked</span>`;
+      if (r.am) return `<span class="amc-rs ok" title="The live site loads admin.codelove.in/am.js, so these switches work there (within 5 minutes).">${icon('check')}Switches work on the live site</span>`;
+      if (r.state === 'ok' || r.state === 'mismatch') return `<span class="amc-rs warn" title="The live site still has the old AdMaven code. Push its update to make these switches work there.">${icon('alert')}Old code live: push the site update</span>`;
+      return `<span class="amc-rs" title="${esc(r.msg || '')}">${icon('info')}Couldn't check the live site</span>`;
+    };
+    const card = (s) => {
+      const name = siteName(s.host);
+      return `<section class="card amc${s.on ? '' : ' is-off'}" data-host="${esc(s.host)}">
+        <div class="amc-head">
+          <a class="site-cell" href="https://${esc(s.host)}/" target="_blank" rel="noopener">${CL.favicon(s.host)}<span><b>${esc(name)}</b><span class="note block">${esc(s.host)}</span></span></a>
+          <span class="amc-st">${s.off ? 'All off' : s.on ? 'On' : 'Off'}</span>
+          ${swBtn(s.on, `data-act="site" data-host="${esc(s.host)}"`, `All AdMaven ads on ${s.host}`, busy.has(s.host))}
+        </div>
+        <div class="amc-money"><span class="amc-v">${usd(s.c.rev)}</span><span class="amc-l">earned · ${deltaHtml(s.c.rev, s.p.rev)}</span></div>
+        <dl class="amc-kpis">
+          <div><dt>Impressions</dt><dd>${num(s.c.imp)}</dd></div>
+          <div><dt>CPM</dt><dd>${s.c.imp ? usd(cpm(s.c.rev, s.c.imp)) : '–'}</dd></div>
+          <div><dt>Requests</dt><dd>${num(s.c.greq)}</dd></div>
         </dl>
-        <a class="link-btn" href="https://${esc(z.host)}/" target="_blank" rel="noopener">${icon('ext')}Open site</a>
+        <ul class="amc-zones">${s.zs.map((z) => zoneRow(s, z)).join('')}</ul>
+        <div class="amc-foot">${support(s)}${s.since ? `<span class="note">ads since ${esc(CL.fmtDate(s.since))}</span>` : ''}</div>
+        ${s.note ? `<p class="note amc-note">${esc(s.note)}</p>` : ''}
+      </section>`;
+    };
+    const passes = (s) => (OF.st === 'all' || (OF.st === 'on') === s.on) && (!OF.q || (s.host + ' ' + siteName(s.host)).toLowerCase().includes(OF.q.toLowerCase()));
+    const chip = (v, label, n) => `<button type="button" class="chip" data-st="${v}" aria-pressed="${OF.st === v}">${label}<span class="chip-n">${n}</span></button>`;
+    const closeCard = `<section class="card amc-close">
+        <div class="amc-close-t">
+          <div><h2>Floater close button</h2>
+            <p class="note">AdMaven's own <b>X</b> on a Floater card is part of the ad: a tap on it opens the advertiser. With this on, that X really closes the card (any card size), and the Floater stays away on that site for the time below. Nothing closes by itself: an ad that loads and is closed without being seen counts as invalid traffic and can get the account blocked.</p></div>
+          ${swBtn(!!cl.on, 'data-act="close"', 'Floater close button', busy.has('close'))}
+        </div>
+        <label class="amc-close-h">Keep the Floater away after a close
+          <select id="amCloseH"${cl.on ? '' : ' disabled'}>${[[0, 'Only until the next page'], [1, '1 hour'], [3, '3 hours'], [6, '6 hours'], [24, '1 day']].map(([h, l]) => `<option value="${h}"${Number(cl.h) === h ? ' selected' : ''}>${l}</option>`).join('')}</select>
+        </label>
       </section>`;
 
-    paint(pageHead(EYEBROW, 'AdMaven', `${esc(rangeText(R))} · ${ZONES.length} zones · account ${esc(AM.account || '')}`, dashBtn)
+    paint(pageHead(EYEBROW, 'AdMaven', `${esc(rangeText(R))} · ${nOn} of ${sites.length} sites on · ${zOn} zones running · account ${esc(AM.account || '')}`,
+      `<div class="ph-actions"><button type="button" class="btn" id="amCheck">${icon('refresh')}Check sites</button>${dashBtn}</div>`)
       + sinceNote(R)
-      + (empty ? `<div class="banner">${icon('info')}<div><b>No impressions in this range yet.</b> Ads count only on the live sites (not localhost), after the AdMaven script is pushed. Zones: ${ZONES.map((z) => `${esc(z.host.split('.')[0])} ${esc(z.format || '')} <code>${esc(z.id)}</code>`).join(', ')}.</div></div>` : '')
-      + `<div class="stat-grid">
-          ${tile('Revenue', usd(c.rev), deltaHtml(c.rev, p.rev))}
-          ${tile('Impressions', num(c.imp), deltaHtml(c.imp, p.imp))}
-          ${tile('CPM', c.imp ? usd(cpm(c.rev, c.imp)) : '–', 'revenue per 1,000 impressions')}
-          ${tile('Requests', num(c.greq), c.greq ? `${num(c.nreq)} net · ${Math.round((c.imp / c.greq) * 100)}% shown` : 'ad calls from the pages')}
+      + (sw ? '' : `<div class="banner warn">${icon('alert')}<div><b>Couldn't read the switches.</b> The list below shows each site's default. Reload to try again.</div></div>`)
+      + (signed ? '' : `<div class="banner">${icon('key')}<div><b>Sign in to use the switches</b> (Analytics → Sign in). Only the owner can change them.</div></div>`)
+      + (errs ? `<div class="banner warn">${icon('alert')}<div>AdMaven didn't answer for ${errs} ${errs === 1 ? 'zone' : 'zones'}: their numbers show as "couldn't load". Reload to try again.</div></div>` : '')
+      + (empty ? `<div class="banner">${icon('info')}<div><b>No impressions in this range yet.</b> Ads count only on the live sites, not on localhost.</div></div>` : '')
+      + `<div id="amChart"></div>
+        ${closeCard}
+        <div class="amc-bar">
+          <label class="pop-search amc-q">${icon('search')}<input type="search" id="amQ" placeholder="Search sites" aria-label="Search sites" value="${esc(OF.q)}" autocomplete="off"></label>
+          <div class="chips" role="group" aria-label="Show">${chip('all', 'All', sites.length)}${chip('on', 'Ads on', nOn)}${chip('off', 'Ads off', sites.length - nOn)}</div>
         </div>
-        <div class="grid2">${per.map(card).join('')}</div>`);
+        <div class="amc-grid" id="amGrid"></div>
+        <p class="note">A switch takes effect on the site within about 5 minutes (visitors keep the last copy that long). It works only where the site's live code loads <code>admin.codelove.in/am.js</code>: <b>Check sites</b> shows which ones do. "set here" = changed in the admin; switching it back to the site's default removes the mark. AdMaven counts days in GMT and can lag a few hours.</p>`);
+
+    const grid = $('#amGrid', app);
+    const drawGrid = () => { const list = sites.filter(passes); grid.innerHTML = list.map(card).join('') || `<p class="empty">No site matches. <button type="button" class="link-btn" data-st="all">Show all</button></p>`; };
+    drawGrid();
 
     const pts = [];
     eachDay(R.start, R.end, (d, dt) => {
       let imp = 0, rev = 0;
-      for (const z of ZONES) { const x = (all[z.id] || {})[d]; if (x) { imp += x.imp; rev += x.rev; } }
+      for (const z of ask) { const x = (all[z.id] || {})[d]; if (x) { imp += x.imp; rev += x.rev; } }
       pts.push({ iso: d, label: dt.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' }), short: dt.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }), rev, imp, cpm: cpm(rev, imp) });
     });
-    app.append(kpiChart({
+    $('#amChart', app).replaceWith(kpiChart({
       storeKey: 'cl_am_metric', unit: 'day', pts,
       summary: (x) => `${usd(x.rev)} · ${num(x.imp)} impressions${x.imp ? ` · CPM ${usd(x.cpm)}` : ''}`,
-      note: 'All AdMaven zones together. AdMaven days are GMT.',
+      note: `All AdMaven zones together · ${num(c.greq)} ad requests (${num(c.nreq)} net${c.greq ? ` · ${Math.round((c.imp / c.greq) * 100)}% shown` : ''}). AdMaven days are GMT.`,
       metrics: [
         { k: 'rev', label: 'Revenue', value: usd(c.rev), delta: deltaHtml(c.rev, p.rev), fmt: usd, axis: usd },
         { k: 'imp', label: 'Impressions', value: num(c.imp), delta: deltaHtml(c.imp, p.imp), fmt: num, axis: compact },
         { k: 'cpm', label: 'CPM', value: c.imp ? usd(cpm(c.rev, c.imp)) : '–', fmt: usd, axis: usd },
       ],
     }));
+
+    // ---- events (live until the next render of this page) ----
+    const again = () => { if (alive()) viewOverview(R, alive).catch((e) => toast(e.message)); };
+    const run = async (key, fn) => {
+      if (busy.has(key)) return;
+      busy.add(key);
+      again();
+      try { await fn(); } catch (e) { toast(e.message || String(e)); } finally { busy.delete(key); again(); }
+    };
+    if (ovListen) ovListen.abort();
+    ovListen = new AbortController();
+    const signal = ovListen.signal;
+    window.addEventListener('hashchange', () => ovListen && ovListen.abort(), { signal, once: true });
+    app.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-act]');
+      if (b && !b.disabled && b.closest('.amc, .amc-close')) {
+        const host = b.dataset.host;
+        const s = sites.find((x) => x.host === host);
+        if (b.dataset.act === 'zone' && s) {
+          const z = s.zs.find((x) => x.id === b.dataset.zone);
+          run(host + '|' + z.id, () => ADSW.setZone(host, z.id, !z.on, s.zones));
+        } else if (b.dataset.act === 'site' && s) {
+          run(host, () => ADSW.setSite(host, !s.on, s.zones));
+        } else if (b.dataset.act === 'close') {
+          run('close', () => ADSW.setClose(!cl.on, Number(cl.h) || 1));
+        }
+        return;
+      }
+      const ch = e.target.closest('.amc-bar [data-st], #amGrid [data-st]');
+      if (ch) { OF.st = ch.dataset.st; CL.store.set(OKEY, JSON.stringify(OF)); $$('.amc-bar .chip', app).forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.st === OF.st))); drawGrid(); return; }
+      if (e.target.closest('#amCheck')) checkSites(e.target.closest('#amCheck'));
+    }, { signal });
+    app.addEventListener('input', (e) => { if (e.target.id === 'amQ') { OF.q = e.target.value.trim(); CL.store.set(OKEY, JSON.stringify(OF)); drawGrid(); } }, { signal });
+    app.addEventListener('change', (e) => { if (e.target.id === 'amCloseH') run('close', () => ADSW.setClose(true, Number(e.target.value))); }, { signal });
+    // one live check per AdMaven site: does it load am.js (so the switches reach it)?
+    async function checkSites(btn) {
+      if (!window.ADSTATUS || !ADSTATUS.check) return;
+      btn.disabled = true;
+      let done = 0;
+      const set = () => { btn.innerHTML = `<span class="spinner"></span>Checking ${done} / ${sites.length}`; };
+      set();
+      await pool(sites, 4, async (s) => { try { await ADSTATUS.check(s.host); } catch { /* shown as not checked */ } done++; set(); });
+      again();
+    }
+  }
+  function toast(msg) {
+    let t = $('#amToast');
+    if (!t) { t = document.createElement('div'); t.id = 'amToast'; t.className = 'am-toast'; t.setAttribute('role', 'status'); document.body.append(t); }
+    t.textContent = msg;
+    t.hidden = false;
+    clearTimeout(toast.t);
+    toast.t = setTimeout(() => { t.hidden = true; }, 5000);
   }
 
   // ---------- Daily revenue: one row per day, own From/To filter (defaults to "since ads started") ----------
@@ -312,7 +554,7 @@
       const r = { date: d, am: 0, imp: 0, pg: g.pg, gm: g.gm, sites: {}, other: null };
       if (amOk) {
         const s = { rev: 0, imp: 0 };
-        for (const [h, days] of Object.entries(am.sites)) { const x = days[d]; if (x && (x.rev || x.imp)) { r.sites[h] = x; s.rev += x.rev; s.imp += x.imp; } }
+        for (const [h, days] of Object.entries(am.sites)) { const x = days[d] || { rev: 0, imp: 0, req: 0 }; r.sites[h] = x; s.rev += x.rev; s.imp += x.imp; }
         r.am = s.rev; r.imp = s.imp;
         // the account total (no tags) wins when it is above what the sites add up to: the gap is "Other / unassigned"
         const t = am.total && am.total[d];
@@ -322,7 +564,7 @@
         }
       }
       r.rev = r.am + r.pg + r.gm;
-      if (r.rev || r.imp) rows.push(r);
+      if (r.rev || r.imp || Object.values(r.sites).some((x) => x.req)) rows.push(r);
     });
     const pgActive = rows.some((r) => r.pg > 0);
     const gmActive = rows.some((r) => r.gm > 0);
@@ -335,7 +577,10 @@
     // sites that earned in this range, biggest first
     const siteTot = {};
     for (const r of rows) for (const [h, x] of Object.entries(r.sites)) { const t = (siteTot[h] ||= { rev: 0, imp: 0 }); t.rev += x.rev; t.imp += x.imp; }
-    const siteCols = Object.keys(siteTot).sort((a, b) => siteTot[b].rev - siteTot[a].rev || siteTot[b].imp - siteTot[a].imp);
+    // every site with AdMaven on gets a column, also at $0, so a connected site that earns nothing is visible
+    if (amOk) for (const h of Object.keys(am.sites)) siteTot[h] ||= { rev: 0, imp: 0, req: 0 };
+    for (const r of rows) for (const [h, x] of Object.entries(r.sites)) siteTot[h].req = (siteTot[h].req || 0) + (x.req || 0);
+    const siteCols = Object.keys(siteTot).sort((a, b) => siteTot[b].rev - siteTot[a].rev || siteTot[b].imp - siteTot[a].imp || siteTot[b].req - siteTot[a].req || a.localeCompare(b));
     const otherTot = rows.reduce((a, r) => (r.other ? { rev: a.rev + r.other.rev, imp: a.imp + r.other.imp } : a), { rev: 0, imp: 0 });
     const hasOther = rows.some((r) => r.other);
     const tot = rows.reduce((a, r) => ({ am: a.am + r.am, pg: a.pg + r.pg, gm: a.gm + r.gm, rev: a.rev + r.rev, imp: a.imp + r.imp }), { am: 0, pg: 0, gm: 0, rev: 0, imp: 0 });
@@ -382,13 +627,13 @@
     const tbl = $('.rev-tbl', app);
     const subList = (r) => {
       const list = Object.entries(r.sites).sort((a, b) => b[1].rev - a[1].rev || b[1].imp - a[1].imp)
-        .map(([h, x]) => [`<span class="site-cell" title="${esc(h)}">${CL.favicon(h)}<span>${esc(phone ? siteShort(h) : h)}</span></span>`, x.rev, x.imp]);
+        .map(([h, x]) => [`<span class="site-cell" title="${esc(h)}">${CL.favicon(h)}<span>${esc(phone ? siteShort(h) : h)}</span></span>`, x.rev, x.imp, x.req || 0]);
       if (r.other) list.push(['<span title="Zones that are not in config.js">Other / unassigned</span>', r.other.rev, r.other.imp]);
       if (r.pg) list.push(['Playgama (games)', r.pg, null]);
       if (r.gm) list.push(['GameMonetize (games)', r.gm, null]);
-      return `<table class="rev-sites"><thead><tr><th>Site</th><th class="num">Revenue</th><th class="num">Impressions</th><th class="num">CPM</th></tr></thead><tbody>
-        ${list.map(([n, rev, imp]) => `<tr><td>${n}</td><td class="num">${money(rev)}</td><td class="num">${imp == null ? '–' : num(imp)}</td><td class="num">${imp ? usd(cpm(rev, imp)) : '–'}</td></tr>`).join('') || '<tr><td colspan="4" class="muted">No AdMaven numbers for this day</td></tr>'}
-        <tr class="tot"><td>Day total</td><td class="num">${money(r.rev)}</td><td class="num">${num(r.imp)}</td><td class="num">${r.imp ? usd(cpm(r.am, r.imp)) : ''}</td></tr></tbody></table>`;
+      return `<table class="rev-sites"><thead><tr><th>Site</th><th class="num">Revenue</th><th class="num">Impressions</th><th class="num" title="Ad requests the site's pages sent to AdMaven. Requests with 0 impressions = the ad code runs but AdMaven showed or counted no ad.">Requests</th><th class="num">CPM</th></tr></thead><tbody>
+        ${list.map(([n, rev, imp, req]) => `<tr><td>${n}</td><td class="num">${money(rev)}</td><td class="num">${imp == null ? '–' : num(imp)}</td><td class="num">${req == null ? '–' : num(req)}</td><td class="num">${imp ? usd(cpm(rev, imp)) : '–'}</td></tr>`).join('') || '<tr><td colspan="5" class="muted">No AdMaven numbers for this day</td></tr>'}
+        <tr class="tot"><td>Day total</td><td class="num">${money(r.rev)}</td><td class="num">${num(r.imp)}</td><td class="num">${num(Object.values(r.sites).reduce((a, x) => a + (x.req || 0), 0))}</td><td class="num">${r.imp ? usd(cpm(r.am, r.imp)) : ''}</td></tr></tbody></table>`;
     };
     const NAMES = (window.ADMIN_CONFIG || {}).siteNames || {};
     const headCell = (k, l, title) => {
@@ -459,7 +704,17 @@
 
   async function viewCountries(R, alive) {
     const amOn = !!getKey();
-    const lists = amOn ? await Promise.all(ZONES.map((z) => report(z.id, 'country_code', R.start, R.end).then((rows) => rows.map((r) => ({ ...r, host: z.host }))))) : [];
+    // one call per site (all its zones together), 4 at a time
+    const lists = [];
+    if (amOn) {
+      await ADSW.load().catch(() => null);
+      let bad = null;
+      await pool(usedSites(), 4, async (s) => {
+        if (bad) return;
+        try { lists.push((await report(s.zones.join(','), 'country_code', R.start, R.end)).map((r) => ({ ...r, host: s.host }))); } catch (e) { if (e.badKey) bad = e; }
+      });
+      if (bad) throw bad;
+    }
     if (!alive()) return;
     const by = {};
     for (const r of lists.flat()) {
@@ -538,11 +793,12 @@
         </section>`;
       })()}
       <section class="card"><div class="card-head"><h2>Zones on our sites</h2></div><div class="tbl"></div>
-        <p class="note">A zone is the <code>lzcod</code> number in the site's AdMaven script. A new placement gets a new zone: add it to <code>admaven.zones</code> in config.js.</p></section>`);
+        <p class="note">A zone is the <code>lzcod</code> / <code>wbbcd</code> number in the site's AdMaven code. A new placement gets a new zone: add it to the site's <code>adsStatus</code> entry in config.js (and to the site's admaven file). Switch zones on or off on the <a href="${CL.link({ src: 'am', tab: 'overview' })}">AdMaven</a> page.</p></section>`);
     table($('.tbl', app), [
       { key: 'host', label: 'Site', html: (r) => `${CL.favicon(r.host)} <a href="https://${esc(r.host)}/" target="_blank" rel="noopener">${esc(r.host)}</a>` },
       { key: 'id', label: 'Zone', html: (r) => `<code>${esc(r.id)}</code>` },
       { key: 'format', label: 'Format' },
+      { key: 'def', label: 'Site default', html: (r) => (r.def ? '<span class="pill good">On</span>' : '<span class="pill">Off</span>') },
     ], ZONES.slice(), { sort: 'host', asc: true });
 
     const rf = $('.rate-form', app);

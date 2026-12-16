@@ -255,7 +255,7 @@ window.ADMIN_CONFIG = {
   // IndexNow key (key file /<key>.txt is at every site's root). Used by "Ping IndexNow" (Bing, Yandex…; not Google).
   indexNowKey: '2c7c5ee4ac3ac04bee95a85d3a1eb7e2',
 
-  // AdMaven (#/admaven, admaven.js). The API key is NOT here (this repo is public): it is pasted on the AdMaven →
+  // AdMaven (#/admaven, admaven.js). The zones per site come from adsStatus below (zones here are only extras). The API key is NOT here (this repo is public): it is pasted on the AdMaven →
   // Setup page and kept in the owner-only Firestore doc keys/ads (+ localStorage). zones = the lzcod id in each site's AdMaven script.
   // floors = minimum CPM (USD) per country that AdMaven agreed to on 8 Dec 2026.
   admaven: {
@@ -282,7 +282,9 @@ window.ADMIN_CONFIG = {
   // ads: t = floater | pop | push (In-page push) | inter (Interstitial) | lightbox | adsense | game (Playgama / GameMonetize)
   //      zone = AdMaven zone id (the lzcod / wbbcd number), on = live now. on: false = the zone exists but is switched off.
   //      pending = text: in the repo but not on the live site yet (counts as off; "Check live" tells you when it lands).
-  // why / note / warn are plain text shown on the page: edit freely. switch = repo/file where the ads are turned on or off.
+  // why / note / warn are plain text shown on the page: edit freely. switch = repo/file with the site's DEFAULTS.
+  // Since 2026-12-16 every AdMaven zone can also be switched on/off from the admin (Ads → AdMaven / Ads status), without a
+  // deploy: the sites load admin.codelove.in/am.js, which reads Firestore mt/admaven_switch. on here = the site's default.
   // "Check live" reads each home page and compares what it finds with this list. Daily revenue (By site) uses these zones too.
   // Checked against the live home pages on 2026-12-15.
   adsStatus: [
@@ -293,11 +295,11 @@ window.ADMIN_CONFIG = {
     { host: 'models.codelove.in', since: '2026-12-08',
       ads: [{ t: 'pop', zone: '1738976', on: true }, { t: 'floater', zone: '1738977', on: true }, { t: 'adsense', on: false }],
       why: 'Biggest traffic site: the ads pay for its hosting. The owner wants Pop + Floater both on here (2026-12-15); the AdSense tag was removed so it never sits next to a popunder. It shows a small "ads note" popup that explains why there are ads.',
-      switch: 'three-d-models/src/app/layout.tsx (AdSense: src/lib/adsense.ts)' },
+      switch: 'three-d-models/src/lib/admaven.ts (AdSense: src/lib/adsense.ts)' },
     { host: 'downloader.codelove.in', since: '2026-12-08',
       ads: [{ t: 'pop', zone: '1738974', on: true }, { t: 'push', zone: '1738975', on: true }, { t: 'inter', zone: '1739101', on: true }, { t: 'lightbox', zone: '1739102', on: true }, { t: 'adsense', on: false }],
       why: 'AdSense is never allowed here (a downloader is a copyright-policy risk for the whole account), so AdMaven runs every format (the owner wants the Pop and the Floater-style 1738975 both on). This was the first AdMaven test site.',
-      switch: 'downloader/src/app/layout.tsx' },
+      switch: 'downloader/src/lib/admaven.ts (all off: ADMAVEN_ENABLED in src/lib/adsense.ts)' },
     { host: 'linkinbio.codelove.in', since: '2026-12-14',
       ads: [{ t: 'floater', zone: '1740449', on: true }, { t: 'pop', zone: '1740447', on: false }, { t: 'adsense', on: false }],
       why: 'Floater only: the owner rejected popunders because they open new tabs. The Floater sits at the bottom of the screen. AdSense tag removed while AdMaven runs, so it can\'t hurt the codelove.in AdSense account.',

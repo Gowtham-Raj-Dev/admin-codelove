@@ -216,17 +216,19 @@
     openPop = { el, scrim, trigger };
     trigger.setAttribute('aria-expanded', 'true');
     trigger.classList.add('open');
-    build(el, (back = true) => closePop(back));
+    build(el, (back = true) => { dpClose(false); closePop(back); });
+    upgradeDates(el);
     if (!sheet) place(el, trigger, opts.align);
     const first = el.querySelector('[data-autofocus]') || el.querySelector('.mi[aria-selected="true"]') || el.querySelector('.mi, input, button');
     if (first && !sheet) first.focus({ preventScroll: true });
     return el;
   }
   document.addEventListener('pointerdown', (e) => {
-    if (openPop && !openPop.el.contains(e.target) && !openPop.trigger.contains(e.target)) closePop(false);
+    // a click in the date picker (opened from inside a popover) keeps the popover open
+    if (openPop && !openPop.el.contains(e.target) && !openPop.trigger.contains(e.target) && !(e.target.closest && e.target.closest('.cl-dp, .cl-dp-scrim'))) closePop(false);
   }, true);
   document.addEventListener('keydown', (e) => {
-    if (!openPop) return;
+    if (!openPop || dp) return;
     if (e.key === 'Escape') { e.preventDefault(); closePop(); return; }
     const k = e.key, vert = k === 'ArrowDown' || k === 'ArrowUp', horiz = k === 'ArrowLeft' || k === 'ArrowRight';
     if (!vert && !horiz) return;
@@ -592,12 +594,137 @@
       });
     });
   }
+  // ---------- date picker: every <input type="date"> becomes a .dd button + our own calendar ----------
+  // The input stays (hidden) and keeps the value, min, max and form name, so the page code doesn't change. The
+  // calendar is its own fixed panel (.cl-dp), not a popover, so it also works inside an open popover (the custom
+  // range in the date menu). Phones get it as a bottom sheet.
+  const DP_MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+  const dpIso = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+  const dpNice = (v) => { const [y, m, d] = v.split('-').map(Number); return `${d} ${DP_MON[m - 1].slice(0, 3)} ${y}`; };
+  let dp = null; // { el, scrim, btn, inp }
+  function dpClose(focus = true) {
+    if (!dp) return;
+    const { el, scrim, btn } = dp;
+    dp = null;
+    el.remove(); if (scrim) scrim.remove();
+    btn.classList.remove('open'); btn.setAttribute('aria-expanded', 'false');
+    if (focus && document.contains(btn)) btn.focus({ preventScroll: true });
+  }
+  function dpOpen(btn, inp) {
+    if (dp && dp.btn === btn) { dpClose(); return; }
+    dpClose(false);
+    const today = iso(istToday());
+    const min = inp.min || '', max = inp.max || '';
+    let sel = inp.value || '';
+    let view = (sel || (max && max < today ? max : today)).slice(0, 7).split('-').map(Number); // [y, m1]
+    const sheet = document.documentElement.clientWidth < 560;
+    const el = document.createElement('div');
+    el.className = 'cl-dp' + (sheet ? ' sheet' : '');
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', (inp.closest('label') && inp.closest('label').firstChild && inp.closest('label').firstChild.textContent.trim()) || 'Pick a date');
+    let scrim = null;
+    if (sheet) { scrim = document.createElement('div'); scrim.className = 'cl-dp-scrim'; scrim.addEventListener('click', () => dpClose(false)); document.body.append(scrim); }
+    document.body.append(el);
+    dp = { el, scrim, btn, inp };
+    btn.classList.add('open'); btn.setAttribute('aria-expanded', 'true');
+    const ok = (v) => (!min || v >= min) && (!max || v <= max);
+    const draw = (focusIso) => {
+      const [y, m1] = view, m = m1 - 1;
+      const first = new Date(Date.UTC(y, m, 1)).getUTCDay(); // 0 = Sunday
+      const lead = (first + 6) % 7; // weeks start on Monday
+      const days = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+      const prevOk = !min || dpIso(y, m, 1) > min, nextOk = !max || dpIso(y, m, days) < max;
+      let cells = '';
+      for (let i = 0; i < lead; i++) cells += '<span></span>';
+      for (let d = 1; d <= days; d++) {
+        const v = dpIso(y, m, d);
+        cells += `<button type="button" class="cl-dp-d${v === sel ? ' sel' : ''}${v === today ? ' today' : ''}" data-v="${v}"${ok(v) ? '' : ' disabled'} aria-label="${d} ${DP_MON[m]} ${y}"${v === sel ? ' aria-pressed="true"' : ''} tabindex="${v === (focusIso || sel) ? 0 : -1}">${d}</button>`;
+      }
+      el.innerHTML = `<div class="cl-dp-head">
+          <button type="button" class="cl-dp-nav" data-nav="-1" aria-label="Previous month"${prevOk ? '' : ' disabled'}>${icon('chev')}</button>
+          <b>${DP_MON[m]} ${y}</b>
+          <button type="button" class="cl-dp-nav next" data-nav="1" aria-label="Next month"${nextOk ? '' : ' disabled'}>${icon('chev')}</button>
+        </div>
+        <div class="cl-dp-wk" aria-hidden="true">${['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su'].map((x) => `<span>${x}</span>`).join('')}</div>
+        <div class="cl-dp-grid">${cells}</div>
+        <div class="cl-dp-foot"><button type="button" class="btn sm" data-today${ok(today) ? '' : ' disabled'}>Today</button><span class="note">${sel ? esc(dpNice(sel)) : 'No date'}</span><button type="button" class="btn sm" data-close>Close</button></div>`;
+      if (!el.querySelector('.cl-dp-d[tabindex="0"]')) { const f = el.querySelector('.cl-dp-d:not([disabled])'); if (f) f.tabIndex = 0; }
+      if (!sheet) dpPlace(el, btn);
+      if (focusIso) { const b = el.querySelector(`.cl-dp-d[data-v="${focusIso}"]`); if (b) b.focus({ preventScroll: true }); }
+    };
+    const pick = (v) => {
+      if (!ok(v)) return;
+      sel = v;
+      inp.value = v;
+      inp.dispatchEvent(new Event('input', { bubbles: true }));
+      inp.dispatchEvent(new Event('change', { bubbles: true }));
+      dpClose();
+    };
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const d = e.target.closest('.cl-dp-d'); if (d && !d.disabled) { pick(d.dataset.v); return; }
+      const n = e.target.closest('[data-nav]');
+      if (n && !n.disabled) { const t = view[1] - 1 + Number(n.dataset.nav); view = [view[0] + Math.floor(t / 12), ((t % 12) + 12) % 12 + 1]; draw(); return; }
+      if (e.target.closest('[data-today]')) { pick(today); return; }
+      if (e.target.closest('[data-close]')) dpClose();
+    });
+    el.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dpClose(); return; }
+      const d = e.target.closest('.cl-dp-d'); if (!d) return;
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
+      if (!step) return;
+      e.preventDefault();
+      const nd = new Date(d.dataset.v + 'T00:00:00Z'); nd.setUTCDate(nd.getUTCDate() + step);
+      const v = nd.toISOString().slice(0, 10);
+      if (!ok(v)) return;
+      view = [nd.getUTCFullYear(), nd.getUTCMonth() + 1];
+      draw(v);
+    });
+    draw();
+    const f = el.querySelector('.cl-dp-d[tabindex="0"]'); if (f) f.focus({ preventScroll: true });
+  }
+  function dpPlace(el, btn) {
+    const r = btn.getBoundingClientRect();
+    const vw = document.documentElement.clientWidth, vh = document.documentElement.clientHeight;
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const left = Math.max(8, Math.min(r.left, vw - w - 8));
+    const up = vh - r.bottom < h + 16 && r.top > vh - r.bottom;
+    el.style.left = Math.round(left) + 'px';
+    el.style.top = Math.round(up ? Math.max(8, r.top - h - 6) : r.bottom + 6) + 'px';
+  }
+  document.addEventListener('pointerdown', (e) => { if (dp && !dp.el.contains(e.target) && !dp.btn.contains(e.target) && !(dp.scrim && dp.scrim.contains(e.target))) dpClose(false); }, true);
+  addEventListener('resize', () => { if (dp && !dp.el.classList.contains('sheet')) dpClose(false); });
+  addEventListener('hashchange', () => dpClose(false));
+  function upgradeDates(root = app) {
+    if (!root || !root.querySelectorAll) return;
+    root.querySelectorAll('input[type=date]:not([data-cl-dp])').forEach((inp) => {
+      if (inp.dataset.nativeDate === '1') return;
+      inp.dataset.clDp = '1';
+      inp.classList.add('cl-cs-native');
+      inp.tabIndex = -1;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dd cl-dp-btn';
+      btn.setAttribute('aria-haspopup', 'dialog');
+      btn.setAttribute('aria-expanded', 'false');
+      const sync = () => {
+        btn.disabled = inp.disabled;
+        btn.innerHTML = `${icon('calendar')}<span class="cl-cs-val">${inp.value ? esc(dpNice(inp.value)) : 'Pick a date'}</span>${icon('chev')}`;
+      };
+      sync();
+      inp.insertAdjacentElement('afterend', btn);
+      inp.addEventListener('change', sync);
+      inp.addEventListener('input', sync);
+      btn.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); dpOpen(btn, inp); });
+    });
+  }
+
   if (typeof MutationObserver !== 'undefined' && app) {
     let csPending = false;
     const csObs = new MutationObserver(() => {
       if (csPending) return;
       csPending = true;
-      queueMicrotask(() => { csPending = false; upgradeSelects(app); });
+      queueMicrotask(() => { csPending = false; upgradeSelects(app); upgradeDates(app); });
     });
     csObs.observe(app, { childList: true, subtree: true });
   }
@@ -610,6 +737,7 @@
       if (keep) app.dataset.filled = '1'; else delete app.dataset.filled;
       app.innerHTML = html;
       upgradeSelects(app);
+      upgradeDates(app);
     };
     if (keep && hadFilled && (window.scrollY || 0) > 0) preserveScroll(apply, app);
     else apply();
