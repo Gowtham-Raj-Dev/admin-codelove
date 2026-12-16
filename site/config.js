@@ -295,7 +295,7 @@ window.ADMIN_CONFIG = {
     { host: 'models.codelove.in', since: '2026-12-08',
       ads: [{ t: 'pop', zone: '1738976', on: true }, { t: 'floater', zone: '1738977', on: true }, { t: 'adsense', on: false }],
       why: 'Biggest traffic site: the ads pay for its hosting. The owner wants Pop + Floater both on here (2026-12-15); the AdSense tag was removed so it never sits next to a popunder. It shows a small "ads note" popup that explains why there are ads.',
-      switch: 'three-d-models/src/lib/admaven.ts (AdSense: src/lib/adsense.ts)' },
+      switch: 'three-d-models/public/am-boot.js (AdSense: src/lib/adsense.ts)' },
     { host: 'downloader.codelove.in', since: '2026-12-08',
       ads: [{ t: 'pop', zone: '1738974', on: true }, { t: 'push', zone: '1738975', on: true }, { t: 'inter', zone: '1739101', on: true }, { t: 'lightbox', zone: '1739102', on: true }, { t: 'adsense', on: false }],
       why: 'AdSense is never allowed here (a downloader is a copyright-policy risk for the whole account), so AdMaven runs every format (the owner wants the Pop and the Floater-style 1738975 both on). This was the first AdMaven test site.',

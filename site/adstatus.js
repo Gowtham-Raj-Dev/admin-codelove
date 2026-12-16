@@ -137,7 +137,7 @@
         const base = new URL(res.url || url);
         const html = stripHtmlComments(res.text);
         const srcs = [...html.matchAll(/<script\b[^>]*\bsrc=["']([^"']+)["']/gi)].map((m) => { try { return new URL(m[1], base); } catch { return null; } })
-          .filter((u) => u && u.hostname === base.hostname && /(^|\/)(admaven|site-tags)[^/]*\.js$/i.test(u.pathname)).slice(0, 3);
+          .filter((u) => u && u.hostname === base.hostname && /(^|\/)(admaven|am-boot|site-tags)[^/]*\.js$/i.test(u.pathname)).slice(0, 3);
         const loaders = await Promise.all(srcs.map((u) => grab(u.href, 10e3).then((x) => ({ path: u.pathname, text: x.ok ? x.text : '' }))));
         const d = detect(res.text, loaders, s.host);
         r.zones = [...d.zones]; r.adsense = d.adsense; r.game = d.game; r.am = !!d.am; r.files = srcs.map((u) => u.pathname);
