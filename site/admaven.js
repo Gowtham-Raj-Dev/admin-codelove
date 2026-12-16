@@ -536,12 +536,15 @@
   const siteShort = (h) => h.split('.')[0] === 'codelove' ? 'codelove.in' : h.split('.')[0];
   async function viewDaily(alive) {
     const amOn = !!getKey();
-    const F = revRange(), today = CL.iso(CL.istToday());
+    const F = revRange(), today = CL.iso(CL.istToday()), yday = CL.iso(CL.addDays(CL.istToday(), -1));
     const soft = (p) => p.catch((e) => ({ __err: e.message, badKey: e.badKey }));
-    const [am, gr] = await Promise.all([
+    // the Today / Yesterday boxes always show those two days: when the chosen dates leave them out, ask for them too
+    const inRange = F.from <= yday && F.to >= today;
+    const [am, gr, , am2] = await Promise.all([
       amOn ? soft(bySite(F.from, F.to)) : null,
       loadGameRev(),
       loadRate(),
+      amOn && !inRange ? soft(bySite(yday, today)) : null,
     ]);
     if (!alive()) return;
     const amOk = !!(am && !am.__err);
@@ -603,6 +606,28 @@
     if (!cols.some(([k]) => k === revSort.k)) revSort = { k: 'date', asc: false };
     const val = (r, k) => (k === 'date' ? r.date : k.startsWith('s:') ? (r.sites[k.slice(2)] || { rev: 0 }).rev : k === 'other' ? (r.other ? r.other.rev : 0) : r[k] || 0);
 
+    // three small boxes on top: Total revenue (the chosen dates), Today, Yesterday; $ with ₹ under it
+    const dayTot = (src, d) => {
+      let rev = 0, imp = 0;
+      if (src && !src.__err) {
+        for (const days of Object.values(src.sites)) { const x = days[d]; if (x) { rev += x.rev; imp += x.imp; } }
+        const t = src.total && src.total[d];
+        if (t) { rev = Math.max(rev, t.rev); imp = Math.max(imp, t.imp); }
+      }
+      const g = gr[d] || {};
+      return { rev: rev + (Number(g.pg) || 0) + (Number(g.gm) || 0), imp };
+    };
+    const tdSrc = inRange ? am : am2;
+    const dToday = dayTot(tdSrc, today), dYday = dayTot(tdSrc, yday);
+    const shortDate = (d) => esc(CL.fmtDate(d)).replace(/,? \d{4}$/, '');
+    const box = (label, v, sub, cls = '') => `<div class="stat${cls}"><div class="stat-label">${label}</div><div class="stat-value">${money2(v)}</div><div class="stat-inr">${inr(v, RATE.rate)}</div><div class="stat-sub">${sub}</div></div>`;
+    const impTxt = (n) => (n ? ` · ${num(n)} imp` : '');
+    const kpis = amOn || pgActive || gmActive ? `<div class="stat-grid rev-kpis">
+        ${box('Total revenue', tot.rev, `${F.from === F.to ? shortDate(F.from) : `${shortDate(F.from)} – ${shortDate(F.to)}`}${impTxt(tot.imp)}`)}
+        ${box('Today', dToday.rev, `${shortDate(today)} · so far${impTxt(dToday.imp)}`)}
+        ${box('Yesterday', dYday.rev, `${shortDate(yday)}${impTxt(dYday.imp)}`)}
+      </div>` : '';
+
     const errs = [am && am.__err ? `AdMaven: ${am.__err}` : '', amOk && am.errs.length ? `AdMaven could not send ${am.errs.length === 1 ? 'one site' : am.errs.length + ' sites'} (${am.errs.map(siteShort).join(', ')}): their money is counted in "Other / unassigned". Reload to try again.` : ''].filter(Boolean);
     const chip = (v, label) => `<button type="button" class="chip" data-p="${v}" aria-pressed="${F.preset === v}">${label}</button>`;
     const vchip = (v, label) => `<button type="button" class="chip" data-view="${v}" aria-pressed="${mode === v}">${label}</button>`;
@@ -612,6 +637,7 @@
     paint(pageHead(EYEBROW, 'Daily revenue', subText, `${dashBtn} <a class="btn" href="${CL.link({ src: 'gm', tab: 'entry' })}">${icon('coin')}Games entry</a>`)
       + (!amOn && !pgActive && !gmActive ? `<div class="banner warn">${icon('key')}<div><b>AdMaven is not connected yet.</b> Add the AdMaven API key on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>.</div></div>` : '')
       + errs.map((e) => `<div class="banner warn">${icon('alert')}<div>${esc(e)}</div></div>`).join('')
+      + kpis
       + `<form class="rev-filter" novalidate>
           <label>From<input type="date" name="from" min="${SINCE}" max="${today}" value="${F.from}"></label>
           <label>To<input type="date" name="to" min="${SINCE}" max="${today}" value="${F.to}"></label>
