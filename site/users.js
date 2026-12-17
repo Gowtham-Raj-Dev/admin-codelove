@@ -507,10 +507,31 @@
       body: `Hi {name},\n\nThanks for using ${name}! We have just released a new feature on ${name}, and it is live now. 🎉\n\nOpen ${name} and try it:\n{link}\n\nThis is only the start. We can make ${name} even better with your ideas: what should we add or improve next? Just reply to this mail. I read every reply.\n\nThanks,\nGowtham\n{link}\nhttps://codelove.in`,
     };
   }
-  const tplKey = (label) => 'cl_mail_tpl_' + label;
-  function getTpl(label) {
-    try { const x = JSON.parse(store.get(tplKey(label)) || 'null'); if (x && x.subject && x.body) return x; } catch { /* default */ }
-    return defaultTpl(label);
+  // People who only typed their email in a site's "Get updates" box (no account). They get their own mail:
+  // "thanks, you're on the list" + one question, instead of the "new feature" mail meant for signed-in people.
+  const isUpd = (p) => p.prov.has(PROVIDERS.updates) && p.prov.size === 1;
+  // what each site's updates box promised, and the one question to ask them back
+  const UPD_WHAT = {
+    'codelove.in': ['new free tools', 'what tool were you looking for when you came to CodeLove?'],
+    'videomaker.codelove.in': ['new characters, voices and video styles', 'what kind of videos are you making? Shorts, stories, kids videos or something else?'],
+    'games.codelove.in': ['new free 3D games', 'which game did you like most, and what kind of game should we make next?'],
+    'voltarc.codelove.in': ['the best new games', 'what kind of games do you like to play most?'],
+    'javaplay.codelove.in': ['new classic Java games', 'which old Java game do you miss most? We will try to add it.'],
+    'apps.codelove.in': ['new free apps and games', 'what app would make your day easier?'],
+  };
+  function defaultUpdTpl(label) {
+    const name = label === 'all' ? '{site}' : srcName(label);
+    const [what, ask] = UPD_WHAT[label] || [`new features on ${name}`, `what would you like to see on ${name} next?`];
+    const sign = label === 'codelove.in' ? 'Thanks,\nGowtham\nhttps://codelove.in' : 'Thanks,\nGowtham\n{link}\nhttps://codelove.in';
+    return {
+      subject: `You're on the ${name} updates list ✅`,
+      body: `Hi {name},\n\nThanks for leaving your email on ${name}! You're on the list now. When ${what} come out, you'll get a short mail from me. Only real updates, no spam.\n\nYou don't have to wait for it, though. ${name} is right here:\n{link}\n\nOne quick question: ${ask} Just reply to this mail and tell me. I read every reply, and what people ask for gets built first.\n\n${sign}`,
+    };
+  }
+  const tplKey = (label, upd) => (upd ? 'cl_mail_tpl_upd_' : 'cl_mail_tpl_') + label;
+  function getTpl(label, upd) {
+    try { const x = JSON.parse(store.get(tplKey(label, upd)) || 'null'); if (x && x.subject && x.body) return x; } catch { /* default */ }
+    return upd ? defaultUpdTpl(label) : defaultTpl(label);
   }
   const firstName = (p) => (p.nm || '').trim().split(/\s+/)[0] || 'there';
   const fill = (text, p, label) => text.replace(/\{name\}/g, firstName(p)).replace(/\{site\}/g, srcName(label)).replace(/\{link\}/g, siteLink(label));
@@ -518,8 +539,9 @@
     const body = esc(fill(text, p, label))
       .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')
       .split(/\n{2,}/).map((para) => `<p style="margin:0 0 14px">${para.replace(/\n/g, '<br>')}</p>`).join('');
+    const why = isUpd(p) ? `you asked for updates on ${esc(srcName(label))}` : `you signed in on ${esc(srcName(label))}`;
     return `<div style="font:15px/1.6 Arial,Helvetica,sans-serif;color:#1f2328;max-width:600px">${body}`
-      + `<p style="margin:24px 0 0;font-size:12px;color:#8b929b">You're getting this because you signed in on ${esc(srcName(label))}. Don't want these mails? Just reply "stop" and I won't mail you again.</p></div>`;
+      + `<p style="margin:24px 0 0;font-size:12px;color:#8b929b">You're getting this because ${why}. Don't want these mails? Just reply "stop" and I won't mail you again.</p></div>`;
   }
   // pick(p) → { label, subject, body } for that person.
   async function sendMails(list, pick, onProgress) {
@@ -709,9 +731,12 @@
       <p class="note" style="margin:4px 0 0"><code>{name}</code> = first name · <code>{site}</code> = site name · <code>{link}</code> = site link. Each site keeps its own mail. On <b>All sites</b>, everyone gets the mail of the site they signed in on. A short "reply stop to not get these mails" line is added at the bottom.${MAIL_API ? '' : ' <b>Sending is not set up yet</b> (mailApi in config.js).'}</p>`);
     app.append(comp);
     const subjEl = $('#emSubj', comp), bodyEl = $('#emBody', comp);
-    // the template being edited: the site picked here (= the People site filter)
+    // the template being edited: the site picked here (= the People site filter); on "Asked for updates", that site's
+    // "you're on the list" mail for people who only left their email
+    const updMode = () => f === 'updates';
     const loadTpl = () => {
-      const all = src === 'all';
+      const all = src === 'all', upd = updMode();
+      $('.card-head h2', comp).textContent = upd ? 'Write a mail · people who asked for updates' : 'Write a mail';
       subjEl.disabled = bodyEl.disabled = all;
       $('#emReset', comp).hidden = all;
       if (all) {
@@ -719,32 +744,38 @@
         subjEl.value = '';
         bodyEl.value = '';
         subjEl.placeholder = 'Pick a site above to see and edit its mail';
-        bodyEl.placeholder = `On "All sites", each person gets the mail of the site they signed in on:\n\n${srcs.map(([k, n]) => `• ${srcName(k)} mail → ${n} ${n === 1 ? 'person' : 'people'}`).join('\n')}\n\nPick a site above to change its mail.`;
+        const cnt = {};
+        people.filter((p) => !upd || isUpd(p)).forEach((p) => { const k = p.srcList[0]; if (k) cnt[k] = (cnt[k] || 0) + 1; });
+        bodyEl.placeholder = upd
+          ? `People who left their email in a site's "Get updates" box get that site's "You're on the updates list" mail:\n\n${Object.entries(cnt).map(([k, n]) => `• ${srcName(k)} → ${n} ${n === 1 ? 'person' : 'people'}`).join('\n')}\n\nPick a site above to read or change its mail.`
+          : `On "All sites", each person gets the mail of the site they signed in on:\n\n${srcs.map(([k, n]) => `• ${srcName(k)} mail → ${n} ${n === 1 ? 'person' : 'people'}`).join('\n')}\n\nPeople who only asked for updates get their own "You're on the list" mail (pick "Asked for updates" to see it).\n\nPick a site above to change its mail.`;
         $('#emWho', comp).textContent = '';
         return;
       }
-      const t = getTpl(src);
+      const t = getTpl(src, upd);
       subjEl.value = t.subject; bodyEl.value = t.body;
-      $('#emWho', comp).textContent = `Editing the mail for ${srcName(src)} people`;
+      $('#emWho', comp).textContent = upd ? `Editing the "updates list" mail for ${srcName(src)}` : `Editing the mail for ${srcName(src)} people who signed in${people.some((x) => x.srcs.has(src) && isUpd(x)) ? ' (people who only asked for updates get their own mail: pick "Asked for updates")' : ''}`;
       preview();
     };
     // what the first person of that site will get
     function preview() {
-      const box = $('.em-preview', comp), p = src === 'all' ? null : people.find((x) => x.srcs.has(src));
+      const upd = updMode();
+      const box = $('.em-preview', comp), p = src === 'all' ? null : people.find((x) => x.srcs.has(src) && isUpd(x) === upd);
       box.hidden = !p;
       if (!p) return;
       $('.em-preview-head', box).innerHTML = `<b>Preview</b> · to ${esc(p.nm || p.em)} &lt;${esc(p.em)}&gt; · <b>${esc(fill(subjEl.value, p, src))}</b>`;
       $('.em-preview-body', box).innerHTML = mailHtml(bodyEl.value, p, src);
     }
-    const saveTpl = () => { if (src !== 'all') { store.set(tplKey(src), JSON.stringify({ subject: subjEl.value, body: bodyEl.value })); preview(); } };
+    const saveTpl = () => { if (src !== 'all') { store.set(tplKey(src, updMode()), JSON.stringify({ subject: subjEl.value, body: bodyEl.value })); preview(); } };
     subjEl.addEventListener('input', saveTpl);
     bodyEl.addEventListener('input', saveTpl);
-    $('#emReset', comp).addEventListener('click', () => { store.set(tplKey(src), ''); loadTpl(); });
+    $('#emReset', comp).addEventListener('click', () => { store.set(tplKey(src, updMode()), ''); loadTpl(); });
     loadTpl();
-    // which template a person gets: the picked site's, or on All sites their own site's (own edits first, then the general mail)
+    // which template a person gets: the picked site's, or on All sites their own site's (own edits first, then the
+    // general mail). People who only asked for updates always get that site's "updates list" mail.
     const pickFor = (p) => {
       const label = src !== 'all' ? src : (p.srcList[0] || 'all');
-      return { label, ...getTpl(label) };
+      return { label, ...getTpl(label, isUpd(p)) };
     };
     const sentCell = (p) => {
       const m = mlog[p.em], w = wby[p.em];
@@ -805,7 +836,7 @@
       const siteChips = [['all', people.length], ...srcs].map(([k, n]) => `<button type="button" class="chip" data-s="${esc(k)}" aria-pressed="${k === src}">${esc(k === 'all' ? 'All sites' : srcName(k))}<span class="chip-n">${num(n)}</span></button>`).join('');
       $('.em-s', card).innerHTML = siteChips;
       $('.em-t', comp).innerHTML = `<span class="em-t-label">Mail for</span>${siteChips}`;
-      card.querySelectorAll('.em-f .chip').forEach((b) => b.addEventListener('click', () => { f = b.dataset.f; store.set('cl_emails_filter', f); drawChips(); draw(); }));
+      card.querySelectorAll('.em-f .chip').forEach((b) => b.addEventListener('click', () => { f = b.dataset.f; store.set('cl_emails_filter', f); loadTpl(); drawChips(); draw(); }));
       document.querySelectorAll('.em-s .chip, .em-t .chip').forEach((b) => b.addEventListener('click', () => { src = b.dataset.s; store.set('cl_emails_src', src); loadTpl(); drawChips(); draw(); }));
     };
     const draw = () => {
