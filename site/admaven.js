@@ -343,7 +343,6 @@
     const c = tot('c'), p = tot('p');
     const empty = !c.imp && !c.rev && !c.greq;
     const nOn = sites.filter((s) => s.on).length, zOn = sites.reduce((a, s) => a + s.zs.filter((z) => z.on).length, 0);
-    const cl = (sw && sw.cl) || { on: 1, h: 1 };
     const signed = !!(OWN.user && OWN.user());
     const errs = ZONES.filter((z) => all[z.id] && all[z.id].__err).length;
 
@@ -385,17 +384,6 @@
     };
     const passes = (s) => (OF.st === 'all' || (OF.st === 'on') === s.on) && (!OF.q || (s.host + ' ' + siteName(s.host)).toLowerCase().includes(OF.q.toLowerCase()));
     const chip = (v, label, n) => `<button type="button" class="chip" data-st="${v}" aria-pressed="${OF.st === v}">${label}<span class="chip-n">${n}</span></button>`;
-    const closeCard = `<section class="card amc-close">
-        <div class="amc-close-t">
-          <div><h2>Floater close button</h2>
-            <p class="note">AdMaven's own <b>X</b> on a Floater card is part of the ad: a tap on it opens the advertiser. With this on, that X really closes the card (any card size), and the Floater stays away on that site for the time below. Nothing closes by itself: an ad that loads and is closed without being seen counts as invalid traffic and can get the account blocked.</p></div>
-          ${swBtn(!!cl.on, 'data-act="close"', 'Floater close button', busy.has('close'))}
-        </div>
-        <label class="amc-close-h">Keep the Floater away after a close
-          <select id="amCloseH"${cl.on ? '' : ' disabled'}>${[[0, 'Only until the next page'], [1, '1 hour'], [3, '3 hours'], [6, '6 hours'], [24, '1 day']].map(([h, l]) => `<option value="${h}"${Number(cl.h) === h ? ' selected' : ''}>${l}</option>`).join('')}</select>
-        </label>
-      </section>`;
-
     paint(pageHead(EYEBROW, 'AdMaven', `${esc(rangeText(R))} · ${nOn} of ${sites.length} sites on · ${zOn} zones running · account ${esc(AM.account || '')}`,
       `<div class="ph-actions"><button type="button" class="btn" id="amCheck">${icon('refresh')}Check sites</button>${dashBtn}</div>`)
       + sinceNote(R)
@@ -404,7 +392,6 @@
       + (errs ? `<div class="banner warn">${icon('alert')}<div>AdMaven didn't answer for ${errs} ${errs === 1 ? 'zone' : 'zones'}: their numbers show as "couldn't load". Reload to try again.</div></div>` : '')
       + (empty ? `<div class="banner">${icon('info')}<div><b>No impressions in this range yet.</b> Ads count only on the live sites, not on localhost.</div></div>` : '')
       + `<div id="amChart"></div>
-        ${closeCard}
         <div class="amc-bar">
           <label class="pop-search amc-q">${icon('search')}<input type="search" id="amQ" placeholder="Search sites" aria-label="Search sites" value="${esc(OF.q)}" autocomplete="off"></label>
           <div class="chips" role="group" aria-label="Show">${chip('all', 'All', sites.length)}${chip('on', 'Ads on', nOn)}${chip('off', 'Ads off', sites.length - nOn)}</div>
@@ -447,7 +434,7 @@
     window.addEventListener('hashchange', () => ovListen && ovListen.abort(), { signal, once: true });
     app.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act]');
-      if (b && !b.disabled && b.closest('.amc, .amc-close')) {
+      if (b && !b.disabled && b.closest('.amc')) {
         const host = b.dataset.host;
         const s = sites.find((x) => x.host === host);
         if (b.dataset.act === 'zone' && s) {
@@ -455,8 +442,6 @@
           run(host + '|' + z.id, () => ADSW.setZone(host, z.id, !z.on, s.zones));
         } else if (b.dataset.act === 'site' && s) {
           run(host, () => ADSW.setSite(host, !s.on, s.zones));
-        } else if (b.dataset.act === 'close') {
-          run('close', () => ADSW.setClose(!cl.on, Number(cl.h) || 1));
         }
         return;
       }
@@ -465,7 +450,6 @@
       if (e.target.closest('#amCheck')) checkSites(e.target.closest('#amCheck'));
     }, { signal });
     app.addEventListener('input', (e) => { if (e.target.id === 'amQ') { OF.q = e.target.value.trim(); CL.store.set(OKEY, JSON.stringify(OF)); drawGrid(); } }, { signal });
-    app.addEventListener('change', (e) => { if (e.target.id === 'amCloseH') run('close', () => ADSW.setClose(true, Number(e.target.value))); }, { signal });
     // one live check per AdMaven site: does it load am.js (so the switches reach it)?
     async function checkSites(btn) {
       if (!window.ADSTATUS || !ADSTATUS.check) return;
