@@ -573,17 +573,21 @@
     if (!user) throw new Error('Sign in again.');
     const idToken = await user.getIdToken();
     const out = [];
-    for (let i = 0; i < list.length; i += 20) {
-      const chunk = list.slice(i, i + 20);
-      let res;
-      try {
-        res = await fetch(MAIL_API, {
-          method: 'POST',
-          headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ items: chunk.map((p) => { const m = pick(p); return { email: p.em, subject: fill(m.subject, p, m.label), html: mailHtml(m.body, p, m.label) }; }) }),
-        });
-      } catch {
-        throw new Error('The mail server is not reachable. If the Zoho key is not set up yet, sending works after that.');
+    const CHUNK = 10;
+    for (let i = 0; i < list.length; i += CHUNK) {
+      const chunk = list.slice(i, i + CHUNK);
+      const body = JSON.stringify({ items: chunk.map((p) => { const m = pick(p); return { email: p.em, subject: fill(m.subject, p, m.label), html: mailHtml(m.body, p, m.label) }; }) });
+      // a dropped connection is tried again (3 tries). A fetch that fails outright almost always never reached the server.
+      let res, lastErr;
+      for (let t = 0; t < 3 && !res; t++) {
+        if (t) await new Promise((r) => setTimeout(r, 2500 * t));
+        try {
+          res = await fetch(MAIL_API, { method: 'POST', headers: { Authorization: `Bearer ${idToken}`, 'Content-Type': 'application/json' }, body });
+        } catch (e) { lastErr = e; }
+      }
+      if (!res) {
+        const done = out.filter((r) => r.ok).length;
+        throw new Error(`Couldn't reach the mail server (${lastErr?.message || 'network error'}), tried 3 times. ${done ? `${done} mails went out before this; they show "Sent". ` : 'Nothing was sent. '}Check the internet connection, or turn off ad-blocker / VPN extensions for admin.codelove.in, then press Send to all again: people who already got this mail are skipped.`);
       }
       const j = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(j.error || `HTTP ${res.status}`);
