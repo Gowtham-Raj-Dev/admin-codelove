@@ -20,7 +20,7 @@
     { src: 'growth', tabLabel: 'SEO Growth', title: 'SEO & Growth (24 Sites)', ic: 'trend', items: [['overview', '24-Site Matrix', 'grid'], ['opportunities', 'Opportunities', 'search'], ['models', 'models.codelove.in', 'verified'], ['weekly', 'Weekly Report', 'report'], ['recommendations', 'Recommendations', 'task']] },
     { src: 'comm', tabLabel: 'Community', title: 'Community', ic: 'chat', items: [['overview', 'Inbox', 'chat'], ['sites', 'By site', 'globe']] },
     { src: 'usr', tabLabel: 'Users', title: 'Users', ic: 'person', items: [['overview', 'Signed-in people', 'person'], ['emails', 'Emails', 'mail'], ['regular', 'Regular visitors', 'history'], ['searches', 'What they search', 'search']] },
-    { src: 'own', tabLabel: 'Analytics', title: 'CodeLove Analytics', ic: 'heart', items: [['overview', 'Overview', 'overview'], ['daily', 'Daily report', 'report'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live'], ['tracker', 'Tracker', 'code']] },
+    { src: 'own', tabLabel: 'Analytics', title: 'CodeLove Analytics', ic: 'heart', items: [['overview', 'Overview', 'overview'], ['sources', 'Sources', 'globe'], ['daily', 'Daily report', 'report'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live'], ['tracker', 'Tracker', 'code']] },
     { src: 'ga', group: 'google', tabLabel: 'Google Analytics', title: 'Google Analytics', ic: 'bars', items: [['overview', 'Overview', 'overview'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live']] },
     { src: 'gsc', group: 'google', tabLabel: 'Google Search', title: 'Google Search', ic: 'search', items: [['overview', 'Keywords', 'key'], ['pages', 'Pages', 'pages'], ['index', 'Index status', 'task'], ['missing', 'Not showing', 'eyeoff']] },
     { src: 'ads', group: 'google', tabLabel: 'AdSense', title: 'AdSense', ic: 'coin', items: [['overview', 'Overview', 'overview'], ['sites', 'Sites & approval', 'verified'], ['setup', 'Setup', 'setup']] },
@@ -48,6 +48,7 @@
     let site = params.get('site') || null, tab = 'overview';
     if (path.startsWith('/site/')) site = decodeURIComponent(path.slice(6));
     else if (path.startsWith('/daily') && src === 'own') tab = 'daily';
+    else if (path.startsWith('/sources') && src === 'own') tab = 'sources';
     else if (path.startsWith('/pages')) tab = 'pages';
     else if (path.startsWith('/live') && src !== 'gsc') tab = 'live';
     else if (path.startsWith('/tracker') && src === 'own') tab = 'tracker';
@@ -162,7 +163,7 @@
     const tools = state.src === 'tools', toolsNoSite = tools && !['overview', 'speed', 'checker', 'broken', 'ranks'].includes(state.tab);
     const commSites = state.src === 'comm' && state.tab === 'sites';
     const gmEntry = state.src === 'gm' && (state.tab === 'entry' || state.tab === 'portals' || state.tab === 'reviews');
-    const ownDaily = state.src === 'own' && state.tab === 'daily';
+    const ownDaily = state.src === 'own' && (state.tab === 'daily' || state.tab === 'sources'); // both pick their own days/months on the page
     const amSetup = state.src === 'am' && (state.tab === 'setup' || state.tab === 'impact' || state.tab === 'daily' || state.tab === 'status'); // Daily revenue has its own From/To on the page; Ads status is not date based
     const netSites = state.src === 'net' && state.tab === 'sites';
     rb.disabled = state.tab === 'live' || state.tab === 'tracker' || ownDaily || repOther || adsOther || gmEntry || amSetup || state.src === 'comm' || (state.src === 'net' && !netSites) || (tools && state.tab !== 'ranks');

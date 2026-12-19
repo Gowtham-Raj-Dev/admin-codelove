@@ -276,6 +276,111 @@
     return bar;
   }
 
+  // ---------- Sources: where visitors came from, month by month (#/sources) ----------
+  // Each day doc's r map counts visits per source: utm_source / ref / from in the link, else the referrer's host
+  // (t.js source()). ChatGPT adds utm_source=chatgpt.com itself; our mails use utm_source=email.
+  const SRC_NAMES = {
+    'chatgpt.com': 'ChatGPT', 'chat.openai.com': 'ChatGPT', google: 'Google', direct: 'Direct (typed, bookmark, apps)', email: 'Email',
+    bing: 'Bing', youtube: 'YouTube', 'search.brave.com': 'Brave Search', duckduckgo: 'DuckDuckGo', yahoo: 'Yahoo',
+    'l.meta.ai': 'Meta AI', 'meta.ai': 'Meta AI', 'perplexity.ai': 'Perplexity', 'www.perplexity.ai': 'Perplexity', 'gemini.google.com': 'Gemini',
+    'copilot.microsoft.com': 'Copilot', 'claude.ai': 'Claude', facebook: 'Facebook', instagram: 'Instagram', 'x/twitter': 'X (Twitter)', whatsapp: 'WhatsApp',
+  };
+  const srcName = (k) => SRC_NAMES[k] || k;
+  const HIGHLIGHT_SRC = ['chatgpt.com', 'google', 'email', 'direct'];
+  const monthStart = (mk) => mk + '-01';
+  const monthEnd = (mk) => { const d = parseIso(monthStart(mk)); return iso(new Date(d.getFullYear(), d.getMonth() + 1, 0)); };
+  const prevMonth = (mk) => { const d = parseIso(monthStart(mk)); return iso(new Date(d.getFullYear(), d.getMonth() - 1, 1)).slice(0, 7); };
+  const monthName = (mk) => parseIso(monthStart(mk)).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' });
+
+  async function viewSources(alive, host) {
+    const today = iso(istToday()), thisM = today.slice(0, 7);
+    const firstM = (SINCE || today).slice(0, 7);
+    const months = []; // newest first, at most 12
+    for (let m = thisM; m >= firstM && months.length < 12; m = prevMonth(m)) months.push(m);
+    let pick = store.get('cl_src_month') || thisM;
+    if (!months.includes(pick)) pick = thisM;
+    const raw = await getDays(monthStart(months[months.length - 1]), today);
+    if (!alive()) return;
+
+    // agg[month][source] = { v, sites: { host: visits } }
+    const only = host ? siteOf(host) : null, filtering = hideBots(), agg = {};
+    for (const day in raw) {
+      for (const site in raw[day]) {
+        if (only ? site !== only : !/(^|_)codelove_in$/.test(site)) continue;
+        const d = raw[day][site] || {};
+        if (filtering && isBotSpike(d.t)) continue;
+        const M = (agg[day.slice(0, 7)] ||= {});
+        for (const k in d.r || {}) {
+          const n = d.r[k] || 0;
+          if (!n) continue;
+          let key = dec(k).toLowerCase();
+          if (key === 'chat.openai.com') key = 'chatgpt.com';
+          const s = (M[key] ||= { v: 0, sites: {} });
+          s.v += n;
+          s.sites[hostOf(site)] = (s.sites[hostOf(site)] || 0) + n;
+        }
+      }
+    }
+    const visits = (mk, key) => agg[mk]?.[key]?.v || 0;
+    const total = (mk) => Object.values(agg[mk] || {}).reduce((a, s) => a + s.v, 0);
+
+    const sub = `Where visitors came from, month by month · ${host ? esc(host) : 'all sites'}${SINCE ? ` · tracking started ${fmtDate(SINCE)}` : ''}`;
+    paint(pageHead(EYEBROW, 'Sources', sub));
+
+    const picker = el('section', 'card', `<div class="card-head"><h2>Month</h2><span class="note">Pick a month to see only that month</span></div><div class="chips" role="group" aria-label="Month">${months.map((m) => `<button type="button" class="chip" data-m="${m}" aria-pressed="${m === pick}">${m === thisM ? `This month · ${monthName(m)}` : monthName(m)}<span class="chip-n">${num(total(m))}</span></button>`).join('')}</div>`);
+    app.append(picker);
+    picker.querySelectorAll('.chip').forEach((b) => b.addEventListener('click', () => { store.set('cl_src_month', b.dataset.m); viewSources(alive, host); }));
+
+    const prev = prevMonth(pick), hasPrev = months.includes(prev);
+    const ongoing = pick === thisM ? ` (1–${Number(today.slice(8))} ${monthName(pick).split(' ')[0]})` : '';
+    const tile = (label, cur, before, extra = '') => `<div class="site-card"><div class="sc-head"><span class="sc-host">${esc(label)}</span></div>
+      <div class="sc-main"><div><div class="sc-num">${num(cur)}</div><div class="note">visits ${hasPrev ? deltaHtml(cur, before) : ''}</div></div></div>
+      <div class="sc-stats"><span>${hasPrev ? `<b>${num(before)}</b> in ${esc(monthName(prev))}` : 'first month tracked'}</span>${extra}</div></div>`;
+    app.append(el('div', 'section-title', `<h2>${esc(monthName(pick))}${esc(ongoing)}</h2><span class="note">${hasPrev ? `Compared with all of ${esc(monthName(prev))}` : ''}</span>`));
+    const tiles = el('div', 'site-grid');
+    tiles.innerHTML = tile('All sources', total(pick), total(prev))
+      + HIGHLIGHT_SRC.map((k) => tile(srcName(k), visits(pick, k), visits(prev, k), k === 'email' ? '<span>links in our mails</span>' : '')).join('');
+    app.append(tiles);
+
+    // every source in the picked month
+    const rows = Object.entries(agg[pick] || {}).map(([key, s]) => ({
+      key, name: srcName(key), visits: s.v, share: div(s.v, total(pick)), before: visits(prev, key),
+      sitesText: Object.entries(s.sites).sort((a, b) => b[1] - a[1]).map(([h, n]) => `${h} ${n}`).join(' '),
+      sites: s.sites,
+    }));
+    const card = el('section', 'card', `<div class="card-head"><h2>All sources · ${esc(monthName(pick))}</h2><span class="note">${num(rows.length)} sources · ${num(total(pick))} visits</span></div><div class="tbl"></div>`);
+    app.append(card);
+    if (!rows.length) $('.tbl', card).innerHTML = '<p class="empty">No visits recorded this month yet.</p>';
+    else {
+      table($('.tbl', card), [
+        { key: 'name', label: 'Source', html: (r) => `<b>${esc(r.name)}</b>${r.name !== r.key ? ` <span class="muted">${esc(r.key)}</span>` : ''}` },
+        { key: 'visits', label: 'Visits', num: true, html: (r) => num(r.visits) },
+        { key: 'share', label: 'Share', num: true, html: (r) => `${(r.share * 100).toFixed(1)}%` },
+        { key: 'before', label: hasPrev ? monthName(prev) : 'Month before', num: true, html: (r) => (hasPrev ? num(r.before) : '–') },
+        { key: 'change', label: 'Change', num: true, html: (r) => (hasPrev ? deltaHtml(r.visits, r.before) : '–') },
+        { key: 'sitesText', label: 'Sites they landed on', html: (r) => `<span style="display:flex;flex-wrap:wrap;gap:4px 14px;white-space:normal;min-width:180px">${Object.entries(r.sites).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([h, n]) => `<span class="site-cell" style="white-space:nowrap">${favicon(h)}${esc(h.replace(/\.codelove\.in$/, ''))} <b>${num(n)}</b></span>`).join('')}</span>` },
+      ], rows.map((r) => ({ ...r, change: r.visits - r.before })), { sort: 'visits', pageSize: 100 });
+    }
+
+    // the main sources across every month, to see a source grow (e.g. ChatGPT month by month)
+    const order = months.slice().reverse();
+    const allKeys = {};
+    order.forEach((m) => Object.entries(agg[m] || {}).forEach(([k, s]) => (allKeys[k] = (allKeys[k] || 0) + s.v)));
+    const topKeys = Object.entries(allKeys).sort((a, b) => b[1] - a[1]).slice(0, 12).map(([k]) => k);
+    HIGHLIGHT_SRC.forEach((k) => { if (!topKeys.includes(k)) topKeys.push(k); });
+    const trend = el('section', 'card', `<div class="card-head"><h2>Month by month</h2><span class="note">Visits per source in each month</span></div><div class="tbl"></div>`);
+    app.append(trend);
+    table($('.tbl', trend), [
+      { key: 'name', label: 'Source', html: (r) => `<b>${esc(r.name)}</b>` },
+      ...order.map((m) => ({ key: 'm' + m, label: monthName(m), num: true, html: (r) => (r['m' + m] ? num(r['m' + m]) : '<span class="muted">0</span>') })),
+      { key: 'all', label: 'All months', num: true, html: (r) => `<b>${num(r.all)}</b>` },
+    ], topKeys.map((k) => {
+      const r = { key: k, name: srcName(k), all: allKeys[k] || 0 };
+      order.forEach((m) => (r['m' + m] = visits(m, k)));
+      return r;
+    }), { sort: 'all', pageSize: 50 });
+  }
+
   // ---------- views ----------
   async function viewOverview(R, alive) {
     const all = await load(R);
@@ -717,6 +822,7 @@
     loading('Loading analytics…');
     try {
       if (tab === 'daily') await viewDaily(alive, site, params);
+      else if (tab === 'sources') await viewSources(alive, site);
       else if (tab === 'pages') await viewPages(R, alive, site);
       else if (tab === 'live') await viewLive(alive, site);
       else if (tab === 'tracker') await viewTracker(alive);

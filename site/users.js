@@ -528,6 +528,22 @@
       body: `Hi {name},\n\nThanks for leaving your email on ${name}! You're on the list now. When ${what} come out, you'll get a short mail from me. Only real updates, no spam.\n\nYou don't have to wait for it, though. ${name} is right here:\n{link}\n\nOne quick question: ${ask} Just reply to this mail and tell me. I read every reply, and what people ask for gets built first.\n\n${sign}`,
     };
   }
+  // Campaigns: one mail for everyone, whatever site they signed in on (e.g. "come try MiniSites").
+  // Links carry utm_source=email, so t.js counts those visits as source "email" (Analytics → Sources).
+  const utm = (url, c) => `${url}${url.includes('?') ? '&' : '?'}utm_source=email&utm_medium=email&utm_campaign=${c}`;
+  const MS = 'https://minisites.codelove.in', MSC = 'minisites_promo';
+  const CAMPAIGNS = {
+    minisites: {
+      name: 'MiniSites promo',
+      subject: 'Make your own free website in 5 minutes 🌐',
+      body: `Hi {name},\n\nThanks for using {site}! I want to show you something new we built: MiniSites, a free website builder. You can make a real website for yourself, your shop or your business in a few minutes, with no code.\n\n[button: Make my free website](${utm(MS + '/', MSC)})\n\nWhat you get, free:\n• **61 ready templates** with real photos: shops, restaurants, salons, freelancers, portfolios and more\n• **Your own link**: minisites.codelove.in/yourname\n• **Products with WhatsApp orders**: customers tap a product and order on WhatsApp\n• **Photo galleries** and 20 ready sections you add in one click\n• **Contact forms**: visitors send you messages, and you see every entry in your dashboard\n• **Google & SEO settings**: your own title, description and favicon, so people find you on Google\n• **Your own HTML/CSS** if you want full control\n• **Visitor numbers and likes**, so you see who comes\n\nSee all the features:\n[minisites.codelove.in/features](${utm(MS + '/features', MSC)})\n\nSee websites people have already made:\n[minisites.codelove.in/websites](${utm(MS + '/websites', MSC)})\n\nNo time to make it yourself? Tell us what you need and we will build your website for you:\n[minisites.codelove.in/help](${utm(MS + '/help', MSC)})\n\nAny question? Just reply to this mail. I read every reply.\n\nThanks,\nGowtham\n[minisites.codelove.in](${utm(MS + '/', MSC)})`,
+    },
+  };
+  const campKey = (c) => 'cl_mail_tpl_camp_' + c;
+  function getCampTpl(c) {
+    try { const x = JSON.parse(store.get(campKey(c)) || 'null'); if (x && x.subject && x.body) return x; } catch { /* default */ }
+    return { subject: CAMPAIGNS[c].subject, body: CAMPAIGNS[c].body };
+  }
   const tplKey = (label, upd) => (upd ? 'cl_mail_tpl_upd_' : 'cl_mail_tpl_') + label;
   function getTpl(label, upd) {
     try { const x = JSON.parse(store.get(tplKey(label, upd)) || 'null'); if (x && x.subject && x.body) return x; } catch { /* default */ }
@@ -536,8 +552,16 @@
   const firstName = (p) => (p.nm || '').trim().split(/\s+/)[0] || 'there';
   const fill = (text, p, label) => text.replace(/\{name\}/g, firstName(p)).replace(/\{site\}/g, srcName(label)).replace(/\{link\}/g, siteLink(label));
   function mailHtml(text, p, label) {
+    // **bold**, [text](url), [button: text](url), and bare links
     const body = esc(fill(text, p, label))
-      .replace(/(https?:\/\/[^\s<]+)/g, '<a href="$1">$1</a>')
+      .replace(/\*\*([^*\n]+)\*\*/g, '<b>$1</b>')
+      .replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)|(https?:\/\/[^\s<]+)/g, (m, t, u, bare) => {
+        if (bare) return `<a href="${bare}">${bare}</a>`;
+        const btn = /^button:\s*/i.test(t);
+        return btn
+          ? `<a href="${u}" style="display:inline-block;background:#4f46e5;color:#ffffff;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:8px">${t.replace(/^button:\s*/i, '')}</a>`
+          : `<a href="${u}">${t}</a>`;
+      })
       .split(/\n{2,}/).map((para) => `<p style="margin:0 0 14px">${para.replace(/\n/g, '<br>')}</p>`).join('');
     const why = isUpd(p) ? `you asked for updates on ${esc(srcName(label))}` : `you signed in on ${esc(srcName(label))}`;
     return `<div style="font:15px/1.6 Arial,Helvetica,sans-serif;color:#1f2328;max-width:600px">${body}`
@@ -690,8 +714,11 @@
     }
     const hideMe = store.get('cl_users_hide_me') !== '0';
     const all = mergeEmails(docs, tracked);
-    const people = all.filter((p) => !(hideMe && p.me));
-    people.forEach((p) => (p.bounced = mlog[p.em]?.b || 0));
+    // campaign mode (one mail to everyone): you are always in the list, so you get a copy too
+    let camp = store.get('cl_emails_camp') || '';
+    if (!CAMPAIGNS[camp]) camp = '';
+    let people = all.filter((p) => !(hideMe && p.me && !camp));
+    all.forEach((p) => (p.bounced = mlog[p.em]?.b || 0));
     const lastImport = Math.max(0, ...docs.map((d) => d.at || 0));
     paint(pageHead(EYEBROW, 'Emails', `${num(people.length)} people who signed in or left their email for updates on your sites and apps · for sending mail`));
 
@@ -734,7 +761,19 @@
     // the template being edited: the site picked here (= the People site filter); on "Asked for updates", that site's
     // "you're on the list" mail for people who only left their email
     const updMode = () => f === 'updates';
+    const campSubj = (p) => { const t = getCampTpl(camp); return fill(t.subject, p, p.srcList[0] || 'codelove.in').slice(0, 200); };
+    const gotCamp = (p) => !!camp && !!mlog[p.em]?.at && mlog[p.em].s === campSubj(p);
     const loadTpl = () => {
+      if (camp) {
+        const t = getCampTpl(camp), done = people.filter(gotCamp).length;
+        $('.card-head h2', comp).textContent = `Write a mail · ${CAMPAIGNS[camp].name} to everyone`;
+        subjEl.disabled = bodyEl.disabled = false;
+        $('#emReset', comp).hidden = false;
+        subjEl.value = t.subject; bodyEl.value = t.body;
+        $('#emWho', comp).innerHTML = `Everyone gets this same mail, you included. Links are tracked as source <b>email</b> (Analytics → Sources). <b>${num(done)} of ${num(people.length)}</b> got it.`;
+        preview();
+        return;
+      }
       const all = src === 'all', upd = updMode();
       $('.card-head h2', comp).textContent = upd ? 'Write a mail · people who asked for updates' : 'Write a mail';
       subjEl.disabled = bodyEl.disabled = all;
@@ -760,31 +799,39 @@
     // what the first person of that site will get
     function preview() {
       const upd = updMode();
-      const box = $('.em-preview', comp), p = src === 'all' ? null : people.find((x) => x.srcs.has(src) && isUpd(x) === upd);
+      const box = $('.em-preview', comp);
+      const p = camp ? (people.find((x) => x.me) || people[0]) : src === 'all' ? null : people.find((x) => x.srcs.has(src) && isUpd(x) === upd);
       box.hidden = !p;
       if (!p) return;
-      $('.em-preview-head', box).innerHTML = `<b>Preview</b> · to ${esc(p.nm || p.em)} &lt;${esc(p.em)}&gt; · <b>${esc(fill(subjEl.value, p, src))}</b>`;
-      $('.em-preview-body', box).innerHTML = mailHtml(bodyEl.value, p, src);
+      const label = camp ? (p.srcList[0] || 'codelove.in') : src;
+      $('.em-preview-head', box).innerHTML = `<b>Preview</b> · to ${esc(p.nm || p.em)} &lt;${esc(p.em)}&gt; · <b>${esc(fill(subjEl.value, p, label))}</b>`;
+      $('.em-preview-body', box).innerHTML = mailHtml(bodyEl.value, p, label);
     }
-    const saveTpl = () => { if (src !== 'all') { store.set(tplKey(src, updMode()), JSON.stringify({ subject: subjEl.value, body: bodyEl.value })); preview(); } };
+    const saveTpl = () => {
+      if (camp) { store.set(campKey(camp), JSON.stringify({ subject: subjEl.value, body: bodyEl.value })); preview(); return; }
+      if (src !== 'all') { store.set(tplKey(src, updMode()), JSON.stringify({ subject: subjEl.value, body: bodyEl.value })); preview(); }
+    };
     subjEl.addEventListener('input', saveTpl);
     bodyEl.addEventListener('input', saveTpl);
-    $('#emReset', comp).addEventListener('click', () => { store.set(tplKey(src, updMode()), ''); loadTpl(); });
-    loadTpl();
-    // which template a person gets: the picked site's, or on All sites their own site's (own edits first, then the
-    // general mail). People who only asked for updates always get that site's "updates list" mail.
+    $('#emReset', comp).addEventListener('click', () => { store.set(camp ? campKey(camp) : tplKey(src, updMode()), ''); loadTpl(); });
+    // which template a person gets: in a campaign the same mail for all (the footer still names their own site);
+    // else the picked site's, or on All sites their own site's (own edits first, then the general mail).
+    // People who only asked for updates always get that site's "updates list" mail.
     const pickFor = (p) => {
+      if (camp) return { label: p.srcList[0] || 'codelove.in', ...getCampTpl(camp) };
       const label = src !== 'all' ? src : (p.srcList[0] || 'all');
       return { label, ...getTpl(label, isUpd(p)) };
     };
+    loadTpl();
     const sentCell = (p) => {
       const m = mlog[p.em], w = wby[p.em];
+      if (m?.at && !m.b && gotCamp(p)) return `<span class="em-sent" title="${esc(`${CAMPAIGNS[camp].name} sent ${when(m.at)} · ${m.n} mail${m.n === 1 ? '' : 's'} in all`)}">✓ ${esc(CAMPAIGNS[camp].name)} sent ${esc(ago(m.at))}</span>`;
       if (m?.b) return `<span class="em-bounced" title="${esc(`Marked bounced ${when(m.b)}: mails to this address come back. Skipped in group sends.`)}">Bounced</span> <button type="button" class="btn sm em-unbounce" data-em="${esc(p.em)}" title="Remove the bounced mark">Undo</button>`;
       if (m?.at) return `<span class="em-sent" title="${esc(`${m.n} mail${m.n === 1 ? '' : 's'} · last: ${m.s}${w ? ` · welcome mail ${when(w.at)}` : ''}`)}">Sent ${esc(ago(m.at))}</span>`;
       return w ? `<span class="em-sent" title="${esc(`Welcome mail (${srcName(w.site)}): ${w.s || ''}`)}">Welcome ${esc(ago(w.at))}</span>` : '<span class="muted">–</span>';
     };
     const sendOne = async (p, btn) => {
-      if (src !== 'all' && (!subjEl.value.trim() || !bodyEl.value.trim())) { alert('Write a subject and a message first.'); return; }
+      if ((camp || src !== 'all') && (!subjEl.value.trim() || !bodyEl.value.trim())) { alert('Write a subject and a message first.'); return; }
       if (mlog[p.em]?.b && !confirm(`Mails to ${p.em} bounced before (the address doesn't receive mail). Send anyway?`)) return;
       if (mlog[p.em]?.at && !confirm(`${p.em} was already mailed ${ago(mlog[p.em].at)} ("${mlog[p.em].s}"). Send again?`)) return;
       btn.disabled = true; btn.textContent = 'Sending…';
@@ -793,7 +840,7 @@
         if (r?.ok) { btn.textContent = 'Sent ✓'; btn.classList.add('ok'); } else { btn.textContent = 'Failed'; btn.title = r?.error || ''; alert(`Couldn't send to ${p.em}: ${r?.error || 'unknown error'}`); }
       } catch (e) { btn.textContent = 'Send'; alert(`Couldn't send: ${e.message}`); }
       btn.disabled = false;
-      setTimeout(draw, 1200);
+      setTimeout(() => { if (camp) loadTpl(); draw(); }, 1200);
     };
 
     const card = el('section', 'card', `<div class="card-head"><h2>People</h2><label class="u-toggle"><input type="checkbox" id="emHideMe"${hideMe ? ' checked' : ''}> Hide me (${esc(OWNER || 'owner')})</label></div>
@@ -835,9 +882,18 @@
       $('.em-f', card).innerHTML = EMAIL_FILTERS.map(([k, label, fn]) => `<button type="button" class="chip" data-f="${k}" aria-pressed="${k === f}">${esc(label)}<span class="chip-n">${num(people.filter(fn).length)}</span></button>`).join('');
       const siteChips = [['all', people.length], ...srcs].map(([k, n]) => `<button type="button" class="chip" data-s="${esc(k)}" aria-pressed="${k === src}">${esc(k === 'all' ? 'All sites' : srcName(k))}<span class="chip-n">${num(n)}</span></button>`).join('');
       $('.em-s', card).innerHTML = siteChips;
-      $('.em-t', comp).innerHTML = `<span class="em-t-label">Mail for</span>${siteChips}`;
+      const campChips = Object.entries(CAMPAIGNS).map(([k, c]) => `<button type="button" class="chip em-camp" data-c="${esc(k)}" aria-pressed="${k === camp}" title="One mail to everyone, you included">${esc(c.name)} · everyone</button>`).join('');
+      $('.em-t', comp).innerHTML = `<span class="em-t-label">Mail for</span>${campChips}${camp ? siteChips.replace(/aria-pressed="true"/g, 'aria-pressed="false"') : siteChips}`;
+      // switching campaign on/off changes who is listed (you are always in a campaign), so the page is drawn again
+      const setCamp = (c) => { store.set('cl_emails_camp', c); if (c) { store.set('cl_emails_src', 'all'); store.set('cl_emails_filter', 'all'); } window.dispatchEvent(new HashChangeEvent('hashchange')); };
+      comp.querySelectorAll('.em-camp').forEach((b) => b.addEventListener('click', () => setCamp(b.dataset.c === camp ? '' : b.dataset.c)));
       card.querySelectorAll('.em-f .chip').forEach((b) => b.addEventListener('click', () => { f = b.dataset.f; store.set('cl_emails_filter', f); loadTpl(); drawChips(); draw(); }));
-      document.querySelectorAll('.em-s .chip, .em-t .chip').forEach((b) => b.addEventListener('click', () => { src = b.dataset.s; store.set('cl_emails_src', src); loadTpl(); drawChips(); draw(); }));
+      card.querySelectorAll('.em-s .chip').forEach((b) => b.addEventListener('click', () => { src = b.dataset.s; store.set('cl_emails_src', src); loadTpl(); drawChips(); draw(); }));
+      comp.querySelectorAll('.em-t .chip:not(.em-camp)').forEach((b) => b.addEventListener('click', () => {
+        src = b.dataset.s; store.set('cl_emails_src', src);
+        if (camp) { setCamp(''); return; }
+        loadTpl(); drawChips(); draw();
+      }));
     };
     const draw = () => {
       people.forEach((p) => (p.mailed = mlog[p.em]?.at || wby[p.em]?.at || 0));
@@ -886,13 +942,13 @@
     }
     // send to a group (everyone shown, or the ticked people); skips people who already got the same subject
     const sendGroup = async (list, btn) => {
-      if (src !== 'all' && (!subjEl.value.trim() || !bodyEl.value.trim())) { alert('Write a subject and a message first.'); return; }
+      if ((camp || src !== 'all') && (!subjEl.value.trim() || !bodyEl.value.trim())) { alert('Write a subject and a message first.'); return; }
       const nBounced = list.filter((p) => p.bounced && !p.off).length;
       list = list.filter((p) => !p.off && !p.bounced);
       if (!list.length) { alert(nBounced ? 'Everyone here is marked bounced.' : 'Nobody to send to.'); return; }
       const sa = btn;
       const subjOf = (p) => { const m = pickFor(p); return fill(m.subject, p, m.label).slice(0, 200); };
-      const subject = src === 'all' ? 'each site\'s own mail' : subjEl.value.trim();
+      const subject = (camp || src !== 'all') ? subjEl.value.trim() : 'each site\'s own mail';
       const already = list.filter((p) => mlog[p.em]?.s === subjOf(p));
       let go = list;
       if (already.length) {
@@ -910,6 +966,7 @@
         alert(`Sent ${res.length - bad.length} of ${go.length}.${bad.length ? `\n\nFailed:\n${bad.slice(0, 10).map((r) => `${r.email}: ${r.error}`).join('\n')}` : ''}`);
       } catch (e) { alert(`Sending stopped: ${e.message}`); }
       sa.disabled = false;
+      if (camp) loadTpl();
       draw();
     };
     const sa = $('#emSendAll', card);
