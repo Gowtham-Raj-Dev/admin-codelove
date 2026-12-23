@@ -91,9 +91,22 @@
     return esc((p.nm || p.em || '?').trim().charAt(0).toUpperCase());
   }
   const PROVIDERS = { 'google.com': 'Google', password: 'Email', 'github.com': 'GitHub', 'facebook.com': 'Facebook', phone: 'Phone', 'apple.com': 'Apple', updates: 'Updates form' };
+  // the page a person made on a site with pages (au/ pg = username, pt = page title, from codeloveDaily)
+  const PAGE_URL = {
+    'linkinbio.codelove.in': (u) => `https://linkinbio.codelove.in/u/${encodeURIComponent(u)}`,
+    'minisites.codelove.in': (u) => `https://minisites.codelove.in/${encodeURIComponent(u)}`,
+  };
+  function pageLine(p) {
+    if (!p.pages || !p.pages.length) return '';
+    return p.pages.map((x) => {
+      const url = x.pg && PAGE_URL[x.src] ? PAGE_URL[x.src](x.pg) : '';
+      const label = esc(x.pt || x.pg) + (x.pt && x.pg ? ` <span class="u-pg-id">/${esc(x.pg)}</span>` : '');
+      return `<span class="note u-pg">Page: ${url ? `<a href="${esc(url)}" target="_blank" rel="noopener">${label}</a>` : label}</span>`;
+    }).join('');
+  }
   function personCell(p) {
     return `<span class="u-person"><span class="acct-av-sm">${avatar(p)}</span><span class="u-txt"><b>${esc(p.nm || p.em || 'No name')}${p.me ? ' <span class="u-me">You</span>' : ''}</b>`
-      + `<span class="note">${esc(p.em || p.id)}${p.pv ? ` · ${esc(PROVIDERS[p.pv] || p.pv)}` : ''}</span></span></span>`;
+      + `<span class="note">${esc(p.em || p.id)}${p.pv ? ` · ${esc(PROVIDERS[p.pv] || p.pv)}` : ''}</span>${pageLine(p)}</span></span>`;
   }
   // Last 30 days as small squares: filled = active that day (darker = more page views).
   function strip(p) {
@@ -426,8 +439,9 @@
     const add = (em, o) => {
       em = String(em || '').trim().toLowerCase();
       if (!em || !em.includes('@') || HIDDEN.has(o.src)) return;
-      const p = by.get(em) || { em, nm: '', ph: '', srcs: new Set(), srcLast: {}, prov: new Set(), first: 0, last: 0, v: false, off: false };
+      const p = by.get(em) || { em, nm: '', ph: '', srcs: new Set(), srcLast: {}, prov: new Set(), pages: [], first: 0, last: 0, v: false, off: false };
       if (!p.nm && o.nm) p.nm = o.nm;
+      if ((o.pg || o.pt) && !p.pages.some((x) => x.src === o.src && x.pg === o.pg)) p.pages.push({ src: o.src, pg: o.pg || '', pt: o.pt || '' });
       if (!p.ph && o.ph) p.ph = o.ph;
       p.srcs.add(o.src);
       p.srcLast[o.src] = Math.max(p.srcLast[o.src] || 0, o.l || o.c || 0);
@@ -441,14 +455,14 @@
     for (const d of docs) {
       const src = AUTH[d.id];
       if (!src) continue;
-      for (const u of d.users || []) add(u.e, { nm: u.n, ph: u.ph, p: u.p, c: u.c, l: u.l, v: u.v, d: u.d, src });
+      for (const u of d.users || []) add(u.e, { nm: u.n, ph: u.ph, p: u.p, c: u.c, l: u.l, v: u.v, d: u.d, pg: u.pg, pt: u.pt, src });
     }
     for (const u of tracked) {
       for (const [k, s] of Object.entries(u.s || {})) add(u.em, { nm: u.nm, ph: u.ph, p: u.pv, c: s.f, l: s.l, v: u.pv !== 'updates', src: hostOf(k) }); // a typed-in address is not checked
     }
     return [...by.values()].map((p) => ({
       ...p, me: !!OWNER && p.em === OWNER, srcList: [...p.srcs].sort((a, b) => (p.srcLast[b] || 0) - (p.srcLast[a] || 0)), provText: [...p.prov].join(', '),
-      sitesText: [...p.srcs].map(srcName).join(' '), name: `${p.nm} ${p.em}`,
+      sitesText: [...p.srcs].map(srcName).join(' '), name: `${p.nm} ${p.em} ${p.pages.map((x) => `${x.pt} ${x.pg}`).join(' ')}`,
     }));
   }
   const csvCell = (s) => `"${String(s ?? '').replace(/"/g, '""')}"`;
