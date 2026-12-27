@@ -26,6 +26,7 @@ const SITE_DIR = path.join(ADMIN_ROOT, 'site');
 const SITES_24 = {
   'codelove.in': 'codelove-parent-domain',
   'models.codelove.in': 'three-d-models',
+  '3ddesigns.codelove.in': 'three-d-designs',
   'games.codelove.in': 'games.codelove.in',
   'downloader.codelove.in': 'downloader',
   'linkinbio.codelove.in': 'link-in-bio',

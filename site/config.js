@@ -28,6 +28,7 @@ window.ADMIN_CONFIG = {
   sites: [
     'codelove.in',
     'models.codelove.in',
+    '3ddesigns.codelove.in',
     'games.codelove.in',
     'downloader.codelove.in',
     'linkinbio.codelove.in',
@@ -64,6 +65,7 @@ window.ADMIN_CONFIG = {
   healthNotes: {
     'games.codelove.in': { ga: ['ok', 'via Firebase Analytics (G-65L0LB1CJT + games property G-MEHYR05XXV), added by JavaScript'] },
     'models.codelove.in': { ga: ['ok', 'via Firebase Analytics (G-65L0LB1CJT), added by JavaScript'] },
+    '3ddesigns.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-22D3C48C1P'] },
     'linkinbio.codelove.in': { ga: ['ok', 'via Firebase Analytics (measurement ID from the deploy secret), added by JavaScript'] },
     'videomaker.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) & Firebase Analytics (G-E7XZ96YCVC)'] },
     'apps.codelove.in': { ga: ['ok', 'via Google Tag (gtag.js) G-LKJS3JNLFH'] },
@@ -134,6 +136,7 @@ window.ADMIN_CONFIG = {
   siteNames: {
     'codelove.in': 'CodeLove',
     'models.codelove.in': '3D Models',
+    '3ddesigns.codelove.in': '3D Designs (Animated)',
     'games.codelove.in': '3D Games',
     'downloader.codelove.in': 'Insta Downloader',
     'linkinbio.codelove.in': 'Link in Bio',
@@ -164,6 +167,7 @@ window.ADMIN_CONFIG = {
   repoFolders: {
     'codelove.in': 'codelove-parent-domain',
     'models.codelove.in': 'three-d-models',
+    '3ddesigns.codelove.in': 'three-d-designs',
     'games.codelove.in': 'games.codelove.in',
     'downloader.codelove.in': 'downloader',
     'linkinbio.codelove.in': 'link-in-bio',
@@ -194,6 +198,7 @@ window.ADMIN_CONFIG = {
   searchKeywords: {
     'codelove.in': ['codelove', 'code love', 'code with love', 'what is a glb file', 'codelove tools', 'free online tools', 'free video tools', 'gowtham codelove'],
     'models.codelove.in': ['glb file download', '.glb 3d models', 'free glb models', 'download glb file free', 'free animated glb models', 'glb character download', 'free 3d models', 'free gltf models', 'rigged 3d characters', 'three.js models', 'free car 3d models', 'codelove 3d models', 'free glb viewer', '3d scene builder'],
+    '3ddesigns.codelove.in': ['free animated 3d models', 'animated glb download', 'new year 2027 3d model', '2027 3d balloon', 'firework 3d model', 'diwali cracker 3d model', '3d number models', 'indian temple 3d model', 'train 3d model free', 'animated animal 3d models', '3d model for powerpoint', 'codelove 3d designs'],
     'games.codelove.in': ['free 3d games', 'free 3d games online', '3d games free no download', 'free online games no download', 'browser games', 'three.js games', 'codelove games'],
     'downloader.codelove.in': ['insta downloader', 'instagram downloader', 'instagram reels downloader', 'download instagram video', 'reels downloader', 'pinterest downloader', 'pinterest video downloader', 'multi url video downloader', 'codelove downloader'],
     'linkinbio.codelove.in': ['link in bio india', 'link in bio free', 'free link in bio for instagram', 'link in bio', 'bio link maker', 'free linktree alternative', 'whatsapp link in bio', 'codelove link in bio'],
@@ -223,6 +228,7 @@ window.ADMIN_CONFIG = {
   // subfolderHub: route future utility pages under codelove.in/tools/... instead of new subdomains.
   seoSites: {
     'models.codelove.in': { priority: 1, category: '3D Assets', targetCtr: 0.08, role: 'primary-growth', notes: 'Highest priority: GLB/GLTF models, viewer, scene builder, category SEO, mobile lazy 3D.' },
+    '3ddesigns.codelove.in': { priority: 2, category: '3D Assets', targetCtr: 0.06, role: 'index-discovery', notes: 'New on 2026-12-27: 621 animated GLB models. Submit the sitemap; New Year 2027, firework and number pages first; link from models.codelove.in.' },
     'codelove.in': { priority: 1, category: 'Hub', targetCtr: 0.08, role: 'authority-hub', subfolderRule: '/tools/', notes: 'Parent hub + /tools/... future utilities + /learn/ guides.' },
     'apps.codelove.in': { priority: 2, category: 'Apps', targetCtr: 0.06, role: 'ctr-quick-win', notes: 'Push /apps/insta-downloader/ (Pos 11.93, 1.3% CTR) into Top 5.' },
     'games.codelove.in': { priority: 2, category: 'Games', targetCtr: 0.08, role: 'ctr-quick-win', notes: 'Pos 4.43 with 4.85% CTR — add play-instant CTA in titles.' },

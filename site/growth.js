@@ -1,5 +1,5 @@
 /* CodeLove SEO & Growth Engine (#/growth):
- *   #/growth                  24-Website Comparison Matrix & Historical Trends
+ *   #/growth                  25-Website Comparison Matrix & Historical Trends
  *   #/growth/opportunities    SEO Opportunity Detector (CTR, Pos 5-30, Drops, Meta, Orphans, Sitemaps)
  *   #/growth/models           models.codelove.in Priority Growth Center
  *   #/growth/weekly           Automated Weekly SEO Reports (Measured vs Estimated) + Firestore History
@@ -358,7 +358,7 @@
       });
     }
 
-    // 3. Technical Issues & Fix First across 24 sites
+    // 3. Technical Issues & Fix First across 25 sites
     for (const m of matrix) {
       const r = m.repo;
       if (r && r.exists) {
@@ -504,7 +504,7 @@
     return recs;
   }
 
-  // ---------- View 1: 24-Website Matrix & Historical Trends ----------
+  // ---------- View 1: 25-Website Matrix & Historical Trends ----------
   function renderTrendSvg(weeks) {
     if (!weeks || weeks.length < 2) return '<p class="empty">Not enough historical points yet.</p>';
     const w = 720, h = 150, pad = 24;
@@ -561,7 +561,7 @@
       </section>` : '';
 
     paint(
-      pageHead(EYEBROW, site ? `${nameOf(site)} · SEO Monitor` : '24-Website SEO & Growth Matrix',
+      pageHead(EYEBROW, site ? `${nameOf(site)} · SEO Monitor` : '25-Website SEO & Growth Matrix',
         `${matrix.length} independent sites · measured GSC, indexing, sitemaps, technical health & mobile PageSpeed`,
         `<div class="ph-actions">
           <a class="btn" href="#/growth/models">models.codelove.in Priority →</a>
@@ -577,7 +577,7 @@
           <div class="stat"><span class="stat-label">Actionable Findings</span><span class="stat-value">${num(recs.length)}</span><span class="stat-sub"><a href="#/growth/recommendations">Ranked by Impact/Effort →</a></span></div>
         </div>`
       + trendHtml
-      + `<section class="card dash-sites"><div class="card-head"><h2>All 24 Websites · Side-by-Side Comparison</h2><span class="note">Click any column to sort · expand row for top page &amp; repo checks</span></div><div class="tbl"></div></section>`,
+      + `<section class="card dash-sites"><div class="card-head"><h2>All 25 Websites · Side-by-Side Comparison</h2><span class="note">Click any column to sort · expand row for top page &amp; repo checks</span></div><div class="tbl"></div></section>`,
     );
 
     const cBtn = $('#grConnect');
@@ -626,7 +626,7 @@
 
     paint(
       pageHead(EYEBROW, 'SEO Opportunity Detector',
-        `${site ? site + ' · ' : 'All 24 websites · '}High-impr/low-CTR, Pos 5–30, traffic drops, metadata, orphans & sitemaps`)
+        `${site ? site + ' · ' : 'All 25 websites · '}High-impr/low-CTR, Pos 5–30, traffic drops, metadata, orphans & sitemaps`)
       + `<div class="stat-grid">
           <div class="stat"><span class="stat-label">High Impr / Low CTR</span><span class="stat-value">${num(opps.lowCtrPages.length)}</span><span class="stat-sub">rewrite titles &amp; meta</span></div>
           <div class="stat"><span class="stat-label">Pos 5–30 Keywords</span><span class="stat-value">${num(opps.strikeKeywords.length)}</span><span class="stat-sub">strike-zone quick wins</span></div>
@@ -912,7 +912,7 @@
 
     paint(
       pageHead(EYEBROW, 'Smart Recommendation Engine',
-        'Ranked by Priority Score = (Impact × Confidence) / Effort across all 24 websites')
+        'Ranked by Priority Score = (Impact × Confidence) / Effort across all 25 websites')
       + `<div class="chips" id="recChips" role="group">${buckets.map((b, i) => `<button type="button" class="chip" data-b="${esc(b)}" aria-pressed="${i === 0}">${esc(b)} <span class="chip-n">${b === 'All' ? recs.length : recs.filter((r) => r.bucket === b).length}</span></button>`).join('')}</div>
         <section class="card" style="margin-top:12px"><div id="recTbl"></div></section>`,
     );
@@ -939,7 +939,7 @@
   }
 
   async function route({ R, alive, site, tab }) {
-    loading('Loading 24-site SEO & Growth engine…');
+    loading('Loading 25-site SEO & Growth engine…');
     const ctx = await gatherContext(R, tab === 'models' ? 'models.codelove.in' : site);
     if (!alive()) return;
     if (tab === 'opportunities') return viewOpportunities(ctx, alive, site);

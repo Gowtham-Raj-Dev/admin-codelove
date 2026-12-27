@@ -47,6 +47,7 @@
     'hdri.codelove.in': ['HDRI Studio', '3D', '640+ free CC0 3D skies & lighting rigs'],
     'pbr-textures.codelove.in': ['PBR Textures', '3D', '1,080+ seamless PBR textures & 3D studio'],
     'models.codelove.in': ['3D Models', '3D', 'Free .GLB / .GLTF 3D models for Blender & web'],
+    '3ddesigns.codelove.in': ['3D Designs', '3D', '620+ free animated 3D models, GLB download'],
     'audiototext.codelove.in': ['Audio to Text', 'Audio & AI', 'Transcribe audio & video with timestamps'],
     'audiotranslator.codelove.in': ['Audio Translator', 'Audio & AI', 'Translate voice, audio & video to English'],
     'noiseremover.codelove.in': ['Noise Remover', 'Audio & AI', 'Remove background noise from voice & video'],
