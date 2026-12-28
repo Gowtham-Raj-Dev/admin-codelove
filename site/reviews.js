@@ -1,5 +1,5 @@
-/* Reviews (#/community/reviews): approve, hide or delete the star reviews sent from every *.codelove.in site.
- * reviews/{id} is public once approved; reviewEmails/{id} is readable by the owner only. */
+/* Reviews (#/community/reviews): hide, show or delete the star reviews sent from every *.codelove.in site.
+ * reviews/{id} is public unless hidden; reviewEmails/{id} is readable by the owner only. */
 (() => {
   'use strict';
   const { $, esc, favicon, pageHead, loading, paint } = CL;
@@ -34,16 +34,16 @@
       const when = r.createdAt && r.createdAt.toDate ? r.createdAt.toDate().toLocaleString('en-IN') : '';
       return `<section class="card" data-id="${esc(r.id)}" style="margin-bottom:12px">
         <p>${favicon(r.site)} <b>${esc(NAMES[r.site] || r.site)}</b> · <span style="color:#f5a524">${'★'.repeat(stars)}${'☆'.repeat(5 - stars)}</span>
-          · <b>${r.approved ? 'Live' : 'Waiting for approval'}</b></p>
-        <p style="white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0">${esc(r.message || '')}</p>
+          · <b>${r.approved ? 'Live' : 'Hidden'}</b></p>
+        ${r.title ? `<p style="margin-top:8px"><b>${esc(r.title)}</b></p>` : ''}<p style="white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0">${esc(r.message || '')}</p>
         <p class="muted">${esc(r.name || '')} · ${r.email ? `<a href="mailto:${esc(r.email)}">${esc(r.email)}</a>` : 'no email'} · ${esc(when)}</p>
         <p style="display:flex;gap:8px;margin-top:10px">
-          <button type="button" class="btn sm${r.approved ? '' : ' primary'}" data-act="toggle">${r.approved ? 'Hide' : 'Approve'}</button>
+          <button type="button" class="btn sm${r.approved ? '' : ' primary'}" data-act="toggle">${r.approved ? 'Hide' : 'Show'}</button>
           <button type="button" class="btn sm" data-act="delete">Delete</button>
         </p>
       </section>`;
     }).join('');
-    paint(pageHead('Community', 'Reviews', `${rows.length} reviews · ${waiting} waiting for approval`) +
+    paint(pageHead('Community', 'Reviews', `${rows.length} reviews · ${waiting} hidden`) +
       `<div id="reviewList">${cards || '<section class="card"><p class="empty">No reviews yet.</p></section>'}</div>`);
 
     $('#reviewList', app).onclick = async (e) => {

@@ -207,20 +207,26 @@ service cloud.firestore {
         && (imgs.size() < 1 || (imgs[0] is string && imgs[0].size() <= 280000 && imgs[0].matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$')))
         && (imgs.size() < 2 || (imgs[1] is string && imgs[1].size() <= 280000 && imgs[1].matches('^data:image/(jpeg|jpg|png|webp|gif);base64,[A-Za-z0-9+/=]+$')));
     }
-    // Star reviews from all *.codelove.in sites. Anyone may send one; it is public only after the owner approves it.
+    // Star reviews from all *.codelove.in sites. Anyone may send one; it is public at once and the owner can hide or delete it.
     // The reviewer's email is kept apart in reviewEmails/{id}, which only the owner can read.
     match /reviews/{id} {
       allow read: if isOwner() || resource.data.approved == true;
       allow create: if id.matches('^[a-zA-Z0-9_-]{8,40}$')
-        && request.resource.data.keys().hasOnly(['site', 'name', 'rating', 'message', 'page', 'approved', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['site', 'name', 'rating', 'title', 'message', 'page', 'approved', 'helpful', 'createdAt'])
         && okCommSite(request.resource.data.site)
         && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 50
         && request.resource.data.rating is int && request.resource.data.rating >= 1 && request.resource.data.rating <= 5
         && request.resource.data.message is string && request.resource.data.message.size() >= 3 && request.resource.data.message.size() <= 1000
         && request.resource.data.page is string && request.resource.data.page.size() <= 100
-        && request.resource.data.approved == false
+        && request.resource.data.approved == true
+        && request.resource.data.helpful == 0
+        && request.resource.data.title is string && request.resource.data.title.size() <= 100
         && request.resource.data.createdAt == request.time;
-      allow update, delete: if isOwner();
+      allow update: if isOwner()
+        || (resource.data.approved == true
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['helpful'])
+            && request.resource.data.helpful == resource.data.helpful + 1);
+      allow delete: if isOwner();
     }
     match /reviewEmails/{id} {
       allow read, delete: if isOwner();
