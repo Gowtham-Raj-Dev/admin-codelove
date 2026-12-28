@@ -590,6 +590,7 @@
     if (!alive()) return;
     if (!u) return OWN.viewSignIn();
     if (OWNER && u.email !== OWNER) return OWN.viewSignIn(`${u.email} is not allowed. Sign out (top right) and use ${OWNER}.`);
+    if (tab === 'reviews') { activeRender = null; return REVIEWS.render(alive); }
     watch();
     if (!loaded) loading('Loading community messages…');
     const draw = () => {

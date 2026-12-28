@@ -18,7 +18,7 @@
   const NAV = [
     { src: 'rep', tabLabel: 'Dashboard', title: 'Dashboard', ic: 'grid', items: [['overview', 'Overview', 'overview'], ['daily', 'Daily report', 'report'], ['history', 'History', 'history']] },
     { src: 'growth', tabLabel: 'SEO Growth', title: 'SEO & Growth (25 Sites)', ic: 'trend', items: [['overview', '25-Site Matrix', 'grid'], ['opportunities', 'Opportunities', 'search'], ['models', 'models.codelove.in', 'verified'], ['weekly', 'Weekly Report', 'report'], ['recommendations', 'Recommendations', 'task']] },
-    { src: 'comm', tabLabel: 'Community', title: 'Community', ic: 'chat', items: [['overview', 'Inbox', 'chat'], ['sites', 'By site', 'globe']] },
+    { src: 'comm', tabLabel: 'Community', title: 'Community', ic: 'chat', items: [['overview', 'Inbox', 'chat'], ['reviews', 'Reviews', 'verified'], ['sites', 'By site', 'globe']] },
     { src: 'usr', tabLabel: 'Users', title: 'Users', ic: 'person', items: [['overview', 'Signed-in people', 'person'], ['emails', 'Emails', 'mail'], ['regular', 'Regular visitors', 'history'], ['searches', 'What they search', 'search']] },
     { src: 'own', tabLabel: 'Analytics', title: 'CodeLove Analytics', ic: 'heart', items: [['overview', 'Overview', 'overview'], ['sources', 'Sources', 'globe'], ['daily', 'Daily report', 'report'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live'], ['tracker', 'Tracker', 'code']] },
     { src: 'ga', group: 'google', tabLabel: 'Google Analytics', title: 'Google Analytics', ic: 'bars', items: [['overview', 'Overview', 'overview'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live']] },
@@ -57,6 +57,7 @@
     else if (src === 'ads' && path.startsWith('/sites')) tab = 'sites';
     else if (src === 'ads' && path.startsWith('/setup')) tab = 'setup';
     else if (src === 'comm' && path.startsWith('/sites')) tab = 'sites';
+    else if (src === 'comm' && path.startsWith('/reviews')) tab = 'reviews';
     // Braces matter: without them the 'rep' branch became the else of the tools loop's inner if,
     // so #/reports/daily and #/reports/history always fell back to the Dashboard.
     else if (src === 'tools') { for (const t of ['checker', 'speed', 'utm', 'links', 'broken', 'uptime', 'ranks']) if (path.startsWith('/' + t)) tab = t; }
