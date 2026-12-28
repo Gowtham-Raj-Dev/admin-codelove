@@ -1012,7 +1012,13 @@
       if (s === lastJson && document.querySelector('[data-cl-floater]')) return;
       lastJson = s;
       renderFloater(cfg);
-      syncFooter(cfg);
+      // Footer links are edited only after the page has loaded, so a React site has finished hydrating first.
+      afterLoad(function () { syncFooter(lastCfg); });
+    }
+    function afterLoad(fn) {
+      var run = function () { setTimeout(fn, 1200); };
+      if (document.readyState === 'complete') run();
+      else addEventListener('load', run, { once: true });
     }
     // Re-check after initial Next.js / React hydration passes so framework reconciliation never drops the floater.
     [600, 1800, 4000].forEach(function (ms) { setTimeout(ensureFloater, ms); });
