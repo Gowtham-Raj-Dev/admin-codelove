@@ -627,7 +627,7 @@
 
   // ---------- CodeLove Floating Icon + Community Websites Drawer + Footer Sync ----------
   var NET_DOC_URL = 'https://firestore.googleapis.com/v1/projects/' + PROJECT + '/databases/(default)/documents/mt/codelove_network?key=' + API_KEY;
-  var NET_CACHE_KEY = 'cl_net_cfg_v2';
+  var NET_CACHE_KEY = 'cl_net_cfg_v3';
   var DEFAULT_NET_SITES = [
     ['codelove.in', 'CodeLove', 'Hub', 'Main hub · all free creator & dev tools'],
     ['icons.codelove.in', 'VectorIcons', 'Design', '4,100+ SVG icons, CSS loaders & UI blocks'],
@@ -682,6 +682,15 @@
         var fm = (it.fm === 'off' || it.fm === 'user' || it.fm === 'on') ? it.fm : defaultHostMode(h);
         return { h: h, n: String(it.n || it.h || ''), c: String(it.c || 'Tools'), d: String(it.d || ''), fl: it.fl !== false, ft: it.ft !== false, fm: fm };
       }).filter(function (x) { return x.h && allowNetItem(x); }) : def.s;
+      // a site that is newer than the last Save in admin → Network: shown next to its neighbour of the default list
+      var known = {};
+      arr.forEach(function (x) { known[x.h] = true; });
+      if (arr.length) def.s.forEach(function (d, i) {
+        if (known[d.h]) return;
+        var prev = i ? def.s[i - 1].h : '', at = arr.length;
+        for (var k = 0; k < arr.length; k++) if (arr[k].h === prev) at = k + 1;
+        arr.splice(at, 0, d);
+      });
       return {
         fl: !(f.on && f.on.booleanValue === false) && raw.fl !== false,
         ft: !(f.on && f.on.booleanValue === false) && raw.ft !== false,

@@ -582,7 +582,8 @@ main.busy { opacity: .5; pointer-events: none; }
 .grid2 > *, .grid3 > *, .site-grid > *, .tk-grid > *, .lv-grid > * { min-width: 0; max-width: 100%; }
 .tbl { max-width: 100%; }
 .tbl > table { display: block; overflow-x: auto; max-width: 100%; }
-.table-wrap { overflow: auto; margin: 0 -20px; padding: 0; border-top: 1px solid var(--border); overscroll-behavior-x: contain; }
+/* relative: hidden parts of the rows (the real <select>s) stay inside; without it they made the page longer than its content */
+.table-wrap { position: relative; overflow: auto; margin: 0 -20px; padding: 0; border-top: 1px solid var(--border); overscroll-behavior-x: contain; }
 .card > .table-wrap:first-child, .tbl > .table-wrap:first-child, .kc-table > .table-wrap:first-child { border-top: 1px solid var(--border); }
 table { width: 100%; border-collapse: separate; border-spacing: 0; font-variant-numeric: tabular-nums; }
 th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; white-space: nowrap; vertical-align: middle; }
@@ -736,7 +737,7 @@ td.wrap .title { display: block; color: var(--muted); font-size: 12px; }
 
 /* ---------- responsive ---------- */
 /* sticky table headers: tall tables scroll inside the card on desktop */
-@media (min-width: 681px) { .table-wrap { max-height: min(72vh, 760px); } }
+@media (min-width: 681px) { .table-wrap { max-height: min(72vh, 760px); } .net-tbl-wrap { max-height: none; } }
 @media (max-width: 1180px) { :root { --gutter: 24px; } }
 /* not enough room beside the filters: tabs get their own row under them */
 @media (max-width: 1320px) {
