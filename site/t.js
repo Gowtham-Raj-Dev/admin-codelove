@@ -776,6 +776,46 @@
   function edgeTab() { return !!TAB_HOSTS[host] || /[?&]cl_tab=1/.test(location.search); }
   // how far the "get updates" card stays off the bottom, so it does not cover the round button
   function askBottom(withButton, without) { return document.querySelector('[data-cl-floater]') && !edgeTab() ? withButton : without; }
+  // Tab and drawer both move with "right", so the tab stays attached to the drawer while it slides.
+  // --ty is the height of the tab on the screen (the visitor can drag it; kept in localStorage).
+  var TAB_Y = 'cl_tab_y';
+  var TAB_CSS = '.w{--dw:min(400px,calc(100% - 40px));--ty:50%}'
+    // tab
+    + '.w .fab{position:absolute;top:clamp(84px,var(--ty),calc(100% - 84px));right:0;bottom:auto;margin:0;transform:translateY(-50%);width:28px;height:auto;padding:7px 0 6px;border-radius:10px 0 0 10px;background:#0c0d12;color:#fff;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:5;'
+    + 'touch-action:none;user-select:none;-webkit-user-select:none;box-shadow:inset 1px 0 0 rgba(255,255,255,.14),-4px 6px 18px -8px rgba(0,0,0,.45);transition:right .32s cubic-bezier(.2,.8,.2,1),background .18s}'
+    + '.w .fab:hover{transform:translateY(-50%);background:#1b1e27}.w .fab:active{transform:translateY(-50%)}.w .fab.drag{cursor:grabbing;background:#1b1e27}'
+    + '.w .fab:focus-visible{outline-offset:-3px}'
+    + '.w .fab img,.w.open .fab img{width:18px;height:18px;border-radius:5px;opacity:1;transform:none;pointer-events:none}'
+    + '.nm{display:flex;flex-direction:column;align-items:center}.nm b{font-size:10px;line-height:11px;font-weight:600}'
+    + '.ar{width:13px;height:13px;color:#93c5fd;transition:transform .3s}.open .ar{transform:rotate(180deg)}'
+    + '.w.open .fab,.w.open .fab:hover{right:var(--dw)}'
+    // page dimmed behind the drawer
+    + '.w .scrim{display:block;position:absolute;inset:0;z-index:3;background:rgba(15,23,42,.32);opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s linear .25s}'
+    + '.w.open .scrim{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .25s,visibility 0s}'
+    // drawer
+    + '.w .box{position:absolute;top:0;bottom:0;left:auto;right:calc(var(--dw) * -1);width:var(--dw);max-height:none;border-radius:0;transform:none;opacity:1;background:#f4f5f7;color:#0f172a;box-shadow:-18px 0 50px -20px rgba(15,23,42,.35);padding-bottom:env(safe-area-inset-bottom);z-index:4;transition:right .32s cubic-bezier(.2,.8,.2,1),visibility 0s linear .32s}'
+    + '.w.open .box{right:0;transform:none;transition:right .32s cubic-bezier(.2,.8,.2,1),visibility 0s}'
+    + '.w .grab{display:none}'
+    + '.w .hd{padding:18px 16px 14px;background:#fff}.w .hd img{width:40px;height:40px;border-radius:12px;box-shadow:none}'
+    + '.w .hd-t b{font-size:16px;color:#0f172a}.w .hd-t span{color:#64748b}'
+    + '.w .x{background:#f1f3f6;color:#475569}.w .x:hover{background:#e4e8ee;color:#0f172a}'
+    + '.w .tools{padding:0 16px 14px;background:#fff;border-bottom:1px solid #e6e9ee}'
+    + '.w .srch{background:#f4f5f7;border-color:transparent;color:#0f172a}.w .srch:focus{background:#fff;border-color:#3b82f6;box-shadow:0 0 0 3px rgba(59,130,246,.16)}'
+    + '.w .cats{flex-wrap:wrap;margin:12px 0 0;padding:0;overflow:visible;-webkit-mask-image:none;mask-image:none}'
+    + '.w .cat{height:28px;padding:0 10px;border-color:#e2e6ec;color:#475569}.w .cat:hover{background:#f4f5f7;color:#0f172a}.w .cat em{color:#64748b}'
+    + '.w .cat.on{background:#0f172a;border-color:#0f172a;color:#fff}.w .cat.on em{color:#cbd5e1}'
+    + '.w .grid{display:block;padding:4px 12px 16px;border-top:0;scrollbar-color:#cbd5e1 transparent}.w .grid::-webkit-scrollbar-thumb{background:#cbd5e1}'
+    + '.sec h3{margin:14px 6px 7px;font-size:12.5px;font-weight:600;color:#64748b}'
+    + '.card{background:#fff;border-radius:16px;padding:4px;box-shadow:0 1px 2px rgba(15,23,42,.06)}'
+    + '.w .tile{align-items:center;gap:12px;padding:9px 10px;border:0;border-radius:12px}.w .tile:hover{background:#f4f6f9}'
+    + '.w .tile.cur{background:#eff5ff}'
+    + '.w .ic{width:40px;height:40px;background:#f4f5f7;box-shadow:none}.w .ic img{width:28px;height:28px}.w .ic.b{background:#0f172a}'
+    + '.w .tb{padding:0}.w .tb-name{font-size:14px;color:#0f172a}.w .tb-desc{margin-top:1px;font-size:12px;color:#64748b;-webkit-line-clamp:2}'
+    + '.w .here{position:static;order:3;flex-shrink:0;font-size:11px;font-weight:600;letter-spacing:0;text-transform:none;padding:3px 8px;background:#dbe8ff;color:#1d4ed8;border:0;box-shadow:none}'
+    + '.w .go{position:static;flex-shrink:0;margin:0;width:15px;height:15px;color:#94a3b8;opacity:1;transform:none}.w .tile:hover .go{color:#2563eb}'
+    + '.w .empty{color:#64748b}'
+    + '.w .ft{background:#fff;border-top-color:#e6e9ee;color:#64748b}.w .ft b{color:#0f172a}.w .ft a{background:#0f172a;color:#fff}.w .ft a:hover{background:#1e293b}'
+    + '@media (max-width:600px){.w .hd{padding:14px 14px 12px}.w .tools{padding:0 14px 12px}.w .srch{font-size:16px}.w .grid{padding:2px 8px 12px}}';
   function renderFloater(netCfg) {
     var prev = document.querySelector('[data-cl-floater]');
     var items = (netCfg.s || []).filter(function (x) { return x.fl !== false; });
@@ -808,6 +848,12 @@
 
     // current site first, then the saved order
     items = items.filter(function (x) { return x.h === host; }).concat(items.filter(function (x) { return x.h !== host; }));
+    if (tab) {
+      var per = {};
+      items.forEach(function (x) { per[x.c] = (per[x.c] || 0) + 1; });
+      items = items.map(function (x) { return { h: x.h, n: x.n, d: x.d, c: per[x.c] > 1 ? x.c : 'More' }; });
+      items = items.filter(function (x) { return x.c !== 'More'; }).concat(items.filter(function (x) { return x.c === 'More'; }));
+    }
     var cats = ['All'], count = { All: items.length };
     items.forEach(function (x) { if (x.c) { if (cats.indexOf(x.c) === -1) { cats.push(x.c); count[x.c] = 0; } count[x.c]++; } });
 
@@ -897,24 +943,12 @@
       + '.tile{align-items:center;padding:10px 12px}.tb-desc{-webkit-line-clamp:1}.go{top:50%;margin-top:-7.5px;opacity:.5;transform:none}'
       + '.ft{padding:10px 16px 12px}'
       + '}'
-      // edge tab + drawer: both move with "right" so the tab stays attached to the drawer while it slides
-      + (tab ? '.w{--dw:min(420px,calc(100% - 46px))}'
-        + '.w .fab{position:absolute;top:44%;right:0;bottom:auto;margin:0;transform:translateY(-50%);width:38px;height:auto;padding:7px 0 9px;border-radius:14px 0 0 14px;background:#0c0d12;color:#fff;display:flex;flex-direction:column;align-items:center;gap:9px;z-index:5;'
-        + 'box-shadow:inset 1px 0 0 rgba(255,255,255,.14),inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.14),-6px 8px 22px -8px rgba(0,0,0,.45);transition:right .32s cubic-bezier(.2,.8,.2,1),width .18s ease,background .18s}'
-        + '.w .fab:hover{width:43px;transform:translateY(-50%);background:#16181f}.w .fab:active{transform:translateY(-50%)}'
-        + '.w .fab:focus-visible{outline-offset:-3px}'
-        + '.w .fab img,.w.open .fab img{width:28px;height:28px;border-radius:9px;opacity:1;transform:none}'
-        + '.nm{writing-mode:vertical-rl;transform:rotate(180deg);font-size:13px;font-weight:700;letter-spacing:.02em;line-height:1;white-space:nowrap}'
-        + '.ar{width:18px;height:18px;color:#93c5fd;transition:transform .3s}.open .ar{transform:rotate(180deg)}'
-        + '.w .box{position:absolute;top:0;bottom:0;left:auto;right:calc(var(--dw) * -1);width:var(--dw);max-height:none;border-radius:0;transform:none;opacity:1;padding-bottom:env(safe-area-inset-bottom);z-index:4;transition:right .32s cubic-bezier(.2,.8,.2,1),visibility 0s linear .32s}'
-        + '.w.open .box{right:0;transform:none;transition:right .32s cubic-bezier(.2,.8,.2,1),visibility 0s}'
-        + '.w.open .fab,.w.open .fab:hover{right:var(--dw);width:38px}'
-        + '.w .grab{display:none}' : '')
+      + (tab ? TAB_CSS : '')
       + '@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}'
       + '</style>'
       + '<div class="w">'
       + '<button type="button" class="fab" aria-haspopup="dialog" aria-expanded="false" aria-label="Open ' + esc(netCfg.title) + ' (' + items.length + ' sites)" title="' + esc(netCfg.title) + '">'
-      + '<img src="' + LOGO + '" alt="">' + (tab ? '<span class="nm">CodeLove</span><i class="ar">' + ICO.arrow + '</i>' : '<i class="fx">' + ICO.x + '</i><span class="cnt">' + items.length + '</span>') + '</button>'
+      + '<img src="' + LOGO + '" alt="">' + (tab ? '<span class="nm" aria-hidden="true">' + 'CodeLove'.split('').map(function (c) { return '<b>' + c + '</b>'; }).join('') + '</span><i class="ar">' + ICO.arrow + '</i>' : '<i class="fx">' + ICO.x + '</i><span class="cnt">' + items.length + '</span>') + '</button>'
       + '<div class="scrim"></div>'
       + '<section class="box" role="dialog" aria-modal="false" aria-label="' + esc(netCfg.title) + '">'
       + '<span class="grab" aria-hidden="true"></span>'
@@ -937,7 +971,7 @@
         if (activeCat !== 'All' && x.c !== activeCat) return false;
         return !ql || (x.n + ' ' + x.h + ' ' + x.d + ' ' + x.c).toLowerCase().indexOf(ql) !== -1;
       });
-      grid.innerHTML = list.length ? list.map(function (it) {
+      var row = function (it) {
         var cur = it.h === host;
         return '<a class="tile' + (cur ? ' cur' : '') + '" href="https://' + esc(it.h) + '/"' + (cur ? ' aria-current="page"' : ' target="_blank" rel="noopener"') + '>'
           + (cur ? '<span class="here">You are here</span>' : '')
@@ -945,7 +979,12 @@
           + '<span class="tb"><span class="tb-top"><span class="tb-name">' + esc(it.n) + '</span></span>'
           + '<span class="tb-desc">' + esc(it.d || it.h) + '</span></span>'
           + (cur ? '' : '<i class="go">' + ICO.go + '</i>') + '</a>';
-      }).join('') : '<div class="empty">No site matches “' + esc(query.trim()) + '”</div>';
+      };
+      var html = !tab ? list.map(row).join('') : cats.slice(1).map(function (c) {
+        var rows = list.filter(function (x) { return x.c === c; });
+        return rows.length ? '<div class="sec"><h3>' + esc(c) + '</h3><div class="card">' + rows.map(row).join('') + '</div></div>' : '';
+      }).join('');
+      grid.innerHTML = list.length ? html : '<div class="empty">No site matches “' + esc(query.trim()) + '”</div>';
       var imgs = grid.querySelectorAll('img[data-h]');
       for (var i = 0; i < imgs.length; i++) {
         imgs[i].onerror = function () {
@@ -972,7 +1011,40 @@
       if (open && !phone()) setTimeout(function () { srch.focus({ preventScroll: true }); }, 60);
       if (!open && root.activeElement && root.activeElement !== fab) fab.focus({ preventScroll: true });
     }
-    fab.onclick = function (e) { e.stopPropagation(); setOpen(!isOpen); };
+    var dragged = false;
+    fab.onclick = function (e) { e.stopPropagation(); if (dragged) { dragged = false; return; } setOpen(!isOpen); };
+    if (tab) {
+      var startY = null, grabAt = 0, ty = parseFloat(lg(TAB_Y));
+      var place = function (v) { ty = Math.max(0, Math.min(100, v)); w.style.setProperty('--ty', ty.toFixed(2) + '%'); };
+      if (ty >= 0 && ty <= 100) place(ty);
+      fab.addEventListener('pointerdown', function (e) {
+        if (e.button) return;
+        var r = fab.getBoundingClientRect();
+        startY = e.clientY; grabAt = e.clientY - (r.top + r.height / 2); dragged = false;
+        try { fab.setPointerCapture(e.pointerId); } catch (er) { }
+      });
+      fab.addEventListener('pointermove', function (e) {
+        if (startY === null || (!dragged && Math.abs(e.clientY - startY) < 6)) return;
+        dragged = true;
+        fab.classList.add('drag');
+        // same limits as the css clamp, so the tab follows the pointer at once when it turns back
+        place(Math.max(84, Math.min(innerHeight - 84, e.clientY - grabAt)) / innerHeight * 100);
+      });
+      var drop = function () {
+        if (startY === null) return;
+        startY = null;
+        fab.classList.remove('drag');
+        if (dragged) { ls(TAB_Y, ty.toFixed(2)); setTimeout(function () { dragged = false; }, 0); }
+      };
+      fab.addEventListener('pointerup', drop);
+      fab.addEventListener('pointercancel', drop);
+      fab.addEventListener('keydown', function (e) {
+        if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+        e.preventDefault();
+        place((ty >= 0 ? ty : 50) + (e.key === 'ArrowUp' ? -4 : 4));
+        ls(TAB_Y, ty.toFixed(2));
+      });
+    }
     q('.x').onclick = function () { setOpen(false); };
     q('.scrim').onclick = function () { setOpen(false); };
     srch.oninput = function (e) { query = e.target.value; drawGrid(); };
