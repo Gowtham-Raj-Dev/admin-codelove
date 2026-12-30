@@ -18,7 +18,7 @@
   const NAV = [
     { src: 'rep', tabLabel: 'Dashboard', title: 'Dashboard', ic: 'grid', items: [['overview', 'Overview', 'overview'], ['daily', 'Daily report', 'report'], ['history', 'History', 'history']] },
     { src: 'growth', tabLabel: 'SEO Growth', title: 'SEO & Growth (25 Sites)', ic: 'trend', items: [['overview', '25-Site Matrix', 'grid'], ['opportunities', 'Opportunities', 'search'], ['models', 'models.codelove.in', 'verified'], ['weekly', 'Weekly Report', 'report'], ['recommendations', 'Recommendations', 'task']] },
-    { src: 'comm', tabLabel: 'Community', title: 'Community', ic: 'chat', items: [['overview', 'Inbox', 'chat'], ['reviews', 'Reviews', 'verified'], ['sites', 'By site', 'globe']] },
+    { src: 'comm', tabLabel: 'Inbox', title: 'Inbox', ic: 'chat', items: [['contact', 'Contact', 'mail'], ['overview', 'Community', 'chat'], ['reviews', 'Reviews', 'verified'], ['sites', 'By site', 'globe']] },
     { src: 'usr', tabLabel: 'Users', title: 'Users', ic: 'person', items: [['overview', 'Signed-in people', 'person'], ['emails', 'Emails', 'mail'], ['regular', 'Regular visitors', 'history'], ['searches', 'What they search', 'search']] },
     { src: 'own', tabLabel: 'Analytics', title: 'CodeLove Analytics', ic: 'heart', items: [['overview', 'Overview', 'overview'], ['sources', 'Sources', 'globe'], ['daily', 'Daily report', 'report'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live'], ['tracker', 'Tracker', 'code']] },
     { src: 'ga', group: 'google', tabLabel: 'Google Analytics', title: 'Google Analytics', ic: 'bars', items: [['overview', 'Overview', 'overview'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live']] },
@@ -33,7 +33,7 @@
   const groupIcon = (g) => CL.logo(g.src) || icon(g.ic);
   const itemIcon = (src, tab, ic) => (src === 'tools' && tab === 'speed' ? CL.logo('speed', 'item-logo') : '') || icon(ic);
   // Last sub-page opened in each section, so going back to a tab returns to where you were.
-  const lastTab = {};
+  const lastTab = { comm: 'contact' }; // the Inbox opens on Contact
   const lastGroupSrc = {}; // group -> member section last opened (the "Google" rail item returns there)
   const BASE = { own: '#', ga: '#/ga', gsc: '#/search', rep: '#/reports', growth: '#/growth', ads: '#/adsense', tools: '#/tools', comm: '#/community', usr: '#/users', gm: '#/games', am: '#/admaven', net: '#/network' };
   const SECTION = { own: () => OWN, ga: () => GA, gsc: () => GSC, rep: () => REP, growth: () => GROWTH, ads: () => ADS, tools: () => TOOLS, comm: () => COMM, usr: () => USERS, gm: () => GAMES, am: () => ADMAVEN, net: () => NET };
@@ -58,6 +58,7 @@
     else if (src === 'ads' && path.startsWith('/setup')) tab = 'setup';
     else if (src === 'comm' && path.startsWith('/sites')) tab = 'sites';
     else if (src === 'comm' && path.startsWith('/reviews')) tab = 'reviews';
+    else if (src === 'comm' && path.startsWith('/contact')) tab = 'contact';
     // Braces matter: without them the 'rep' branch became the else of the tools loop's inner if,
     // so #/reports/daily and #/reports/history always fell back to the Dashboard.
     else if (src === 'tools') { for (const t of ['checker', 'speed', 'utm', 'links', 'broken', 'uptime', 'ranks']) if (path.startsWith('/' + t)) tab = t; }
@@ -107,7 +108,9 @@
       ? '<span class="nav-count" data-live-count hidden></span>'
       : g.src === 'comm' && tab === 'overview'
         ? '<span class="nav-count" data-comm-open hidden></span>'
-        : '';
+        : g.src === 'comm' && tab === 'contact'
+          ? '<span class="nav-count" data-contact-open hidden></span>'
+          : '';
     return `<a href="${link({ src: g.src, tab, site: tab === 'tracker' ? null : state.site })}" class="nav-item${on ? ' on' : ''}"${on ? ' aria-current="page"' : ''}>${itemIcon(g.src, tab, ic)}<span>${label}</span>${badge}</a>`;
   }).join('');
   function renderNav() {
@@ -127,7 +130,7 @@
           <span class="rail-ic has-logo">${GOOGLE_G}${bad ? `<i class="rail-dot ${bad[0]}"></i>` : ''}</span><span class="rail-label">${G.short}</span></a>`;
       }
       const cur = x.src === g.src, s = srcState(x.src);
-      const badge = x.src === 'comm' ? '<span class="rail-badge" data-comm-open hidden></span>' : x.src === 'own' ? '<span class="rail-badge live" data-live-count hidden></span>' : '';
+      const badge = x.src === 'comm' ? '<span class="rail-badge" data-inbox-open hidden></span>' : x.src === 'own' ? '<span class="rail-badge live" data-live-count hidden></span>' : '';
       return `<a href="${link({ src: x.src, tab: lastTab[x.src] && lastTab[x.src] !== 'view' && lastTab[x.src] !== 'compare' ? lastTab[x.src] : 'overview', site: state.site })}" class="rail-item${cur ? ' on' : ''}" style="--c:${SEC_COLOR[x.src]}" title="${esc(x.title)}${s ? ' · ' + esc(s[1]) : ''}"${cur ? ' aria-current="true"' : ''}>
         <span class="rail-ic${CL.logo(x.src) ? ' has-logo' : ''}">${groupIcon(x)}${s && s[0] !== 'on' ? `<i class="rail-dot ${s[0]}"></i>` : ''}</span><span class="rail-label">${SHORT[x.src]}</span>${badge}</a>`;
     }).join('');

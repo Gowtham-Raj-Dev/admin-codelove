@@ -91,6 +91,7 @@
   function watch() {
     const db = OWN.db(), u = OWN.user();
     if (!db || !u || (OWNER && u.email !== OWNER)) { unwatch(); return; }
+    CONTACT.watch();
     if (unsub) return;
     loadErr = null;
     unsub = db.collection('community').orderBy('createdAt', 'desc').limit(500).onSnapshot(
@@ -132,6 +133,7 @@
     );
   }
   function unwatch() {
+    CONTACT.unwatch();
     if (unsub) unsub();
     unsub = null;
     repliesMap.forEach((r) => { if (r.unsub) r.unsub(); });
@@ -172,11 +174,15 @@
   }
   function updateBadge() {
     const u = OWN.user();
-    const n = u && (!OWNER || u.email === OWNER) ? openCount() : 0;
-    document.querySelectorAll('[data-comm-open]').forEach((b) => {
-      b.hidden = !u || !n;
-      b.textContent = num(n);
-    });
+    const mine = u && (!OWNER || u.email === OWNER);
+    const community = mine ? openCount() : 0, contact = mine ? CONTACT.openCount() : 0;
+    // the rail icon counts both, the two pages in the panel count their own
+    for (const [sel, n] of [['[data-comm-open]', community], ['[data-contact-open]', contact], ['[data-inbox-open]', community + contact]]) {
+      document.querySelectorAll(sel).forEach((b) => {
+        b.hidden = !n;
+        b.textContent = num(n);
+      });
+    }
   }
 
   async function updateDoc(id, patch) {
@@ -590,6 +596,7 @@
     if (!alive()) return;
     if (!u) return OWN.viewSignIn();
     if (OWNER && u.email !== OWNER) return OWN.viewSignIn(`${u.email} is not allowed. Sign out (top right) and use ${OWNER}.`);
+    if (tab === 'contact') { activeRender = null; watch(); return CONTACT.render(alive, site); }
     if (tab === 'reviews') { activeRender = null; return REVIEWS.render(alive); }
     watch();
     if (!loaded) loading('Loading community messages…');

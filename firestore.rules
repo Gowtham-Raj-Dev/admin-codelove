@@ -238,6 +238,25 @@ service cloud.firestore {
         && existsAfter(/databases/$(database)/documents/reviews/$(id));
     }
 
+    // Contact form messages from the sites. Private: anyone may send one, only the owner can read, mark or delete them.
+    match /contact/{id} {
+      allow read, delete: if isOwner();
+      allow create: if id.matches('^[a-zA-Z0-9_-]{8,40}$')
+        && request.resource.data.keys().hasAll(['site', 'name', 'email', 'topic', 'message', 'status', 'createdAt'])
+        && request.resource.data.keys().hasOnly(['site', 'name', 'email', 'topic', 'message', 'status', 'createdAt'])
+        && okCommSite(request.resource.data.site)
+        && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 60
+        && request.resource.data.email is string && request.resource.data.email.size() <= 120
+        && request.resource.data.email.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')
+        && request.resource.data.topic is string && request.resource.data.topic.size() <= 40
+        && request.resource.data.message is string && request.resource.data.message.size() >= 1 && request.resource.data.message.size() <= 3000
+        && request.resource.data.status == 'new'
+        && request.resource.data.createdAt == request.time;
+      allow update: if isOwner()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['new', 'done'];
+    }
+
     match /community/{id} {
       allow read: if isOwner() || resource.data.hidden == false;
       allow create: if id.matches('^[a-zA-Z0-9_-]{8,40}$')
