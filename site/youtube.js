@@ -42,6 +42,7 @@
   // ---------- small pieces ----------
   const when = (t) => new Date(t).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
   const clock = (t) => new Date(t).toLocaleTimeString('en-IN', { timeZone: 'Asia/Kolkata', hour: 'numeric', minute: '2-digit' });
+  const dayOf = (t) => new Date(t).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
   const plus = (n) => (n == null ? '–' : (n > 0 ? '+' : '') + num(n));
   const mmss = (s) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
   const pic = (c, cls = '') => (c.thumb ? `<img class="yt-av ${cls}" src="${esc(c.thumb)}" alt="" referrerpolicy="no-referrer" width="44" height="44">` : `<span class="yt-av ${cls}">${esc(nameOf(c).charAt(0))}</span>`);
@@ -98,10 +99,18 @@
     const last = c.list.filter(isPublic).sort(newest)[0], booked = c.list.filter(isBooked).sort(soonest);
     const live = liveSum(c) - ((first || {})[c.id] ?? liveSum(c));
     const days = c.days.slice(-28).map((d) => d.views);
+    const has = c.analytics === 'ok', S = (n, f) => c.days.slice(-n).reduce((a, d) => a + f(d), 0);
+    const box = (label, value, sub = '') => `<div><dt>${label}</dt><dd>${value}</dd>${sub ? `<span>${sub}</span>` : ''}</div>`;
+    const since = (t) => (t ? `${dayOf(t) === dayOf(Date.now()) ? 'since' : 'since yesterday'} ${esc(clock(t))}` : 'views');
     return `<section class="card yt-card" style="--c:${c.color}">
       <div class="yt-head">${pic(c)}<div><b>${esc(nameOf(c))}</b><a class="note" href="https://www.youtube.com/channel/${esc(c.id)}" target="_blank" rel="noopener">${esc(c.handle || 'Open channel')}</a></div>${live > 0 ? `<span class="yt-up" title="New views since you opened this page">+${num(live)} now</span>` : ''}</div>
       <dl class="yt-nums"><div><dt>Subscribers</dt><dd>${num(c.subs)}</dd></div><div><dt>Total views</dt><dd>${num(c.views)}</dd></div><div><dt>Videos</dt><dd>${num(c.videos)}</dd></div></dl>
-      <dl class="yt-nums yt-grow"><div><dt>Today</dt><dd>${plus(c.today)}</dd></div><div><dt>Last 24 hours</dt><dd>${plus(c.day)}</dd></div></dl>
+      <dl class="yt-nums yt-grow">
+        ${box('Today', plus(c.today), since(c.todaySince))}${box('Last 24 hours', plus(c.day), since(c.daySince))}
+        ${has ? box('Last 7 days', num(S(7, (d) => d.views)), 'views') + box('Last 28 days', num(S(28, (d) => d.views)), 'views')
+          + box('Watch time', dur(S(28, (d) => d.minutes) * 60), '28 days') + box('Subscribers', plus(S(28, (d) => d.gained - d.lost)), '28 days') : ''}
+      </dl>
+      ${c.analytics === 'no-permission' ? `<p class="note yt-warn">${icon('setup')}<span>7 days, 28 days, watch time: <a href="${esc(CFG.youtubeApp)}" target="_blank" rel="noopener">reconnect this channel</a> and tick “View YouTube Analytics reports”.</span></p>` : ''}
       ${days.length > 1 ? `<div class="yt-spark" title="Views per day, last 28 days">${sparkline(days)}</div>` : ''}
       <ul class="yt-lines">
         <li><span>Latest</span>${last ? `<a href="${watch(last)}" target="_blank" rel="noopener">${esc(last.title)}</a><b>${num(last.views)} ${last.views === 1 ? 'view' : 'views'}</b>` : '<em>No public video yet</em>'}</li>
@@ -122,10 +131,10 @@
   const PAGES = {
     overview() {
       const list = picked(), ok = okChannels(), rows = dayRows(list);
-      const noCount = ok.length && ok.every((c) => c.day == null);
+      const part = ok.some((c) => c.daySince);
       paint(head('Channels', `${num(ok.reduce((a, c) => a + c.subs, 0))} subscribers · ${num(ok.reduce((a, c) => a + c.views, 0))} views in total`) + chips()
         + `<div class="yt-cards">${list.map(card).join('')}</div>`
-        + (noCount ? '<p class="note yt-gap">Today and Last 24 hours fill in once the hourly counting has run long enough.</p>' : '')
+        + `<p class="note yt-gap">Today and Last 24 hours are counted live here${part ? '. The counting is new, so until it has run for a day, older videos count only from its start and videos posted in that time count in full' : ''}. 7 and 28 days come from YouTube Analytics, which is 1–2 days late.</p>`
         + periods() + '<div id="ytChart"></div>' + missingNote(list)
         + `<section class="card"><div class="card-head"><h2>Newest videos</h2><a href="#/youtube/videos">All videos</a></div><div class="tbl" id="ytVideos"></div></section>`);
       if (rows.length) $('#ytChart').replaceWith(dayChart(rows));
