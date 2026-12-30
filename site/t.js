@@ -1043,7 +1043,16 @@
       afterLoad(function () { syncFooter(lastCfg); });
     }
     function afterLoad(fn) {
-      var run = function () { setTimeout(fn, 1200); };
+      // On a slow phone or connection React can take longer than that, so wait until the footer is really React's:
+      // an edit before then makes React throw the page away and draw it again. Give up waiting after 15 s.
+      var tries = 0;
+      var ready = function () {
+        var el = document.querySelector('footer');
+        if (!el || !window.__next_f) return true;
+        return Object.keys(el).some(function (k) { return k.indexOf('__react') === 0; });
+      };
+      var attempt = function () { if (ready() || ++tries > 30) fn(); else setTimeout(attempt, 500); };
+      var run = function () { setTimeout(attempt, 1200); };
       if (document.readyState === 'complete') run();
       else addEventListener('load', run, { once: true });
     }

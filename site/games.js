@@ -547,101 +547,6 @@
     renderPortalsView();
   }
 
-  // ---------- Game Ratings, Likes & Public Comments (#/games/reviews) ----------
-  async function viewReviews(alive) {
-    const snap = await OWN.db().collection('community').where('site', '==', HOST).where('hidden', '==', false).get();
-    if (!alive()) return;
-    const docs = [];
-    snap.forEach((doc) => {
-      const d = doc.data() || {};
-      const topic = String(d.topic || '');
-      const sm = topic.match(/^★([1-5])(?:\s*·\s*(.*))?$/);
-      const ms = d.createdAt && typeof d.createdAt.toMillis === 'function' ? d.createdAt.toMillis() : 0;
-      docs.push({
-        id: doc.id,
-        name: String(d.name || 'Player'),
-        category: String(d.category || 'feedback'),
-        topic,
-        rating: sm ? Number(sm[1]) : 0,
-        gameTitle: sm && sm[2] ? sm[2] : (d.page || 'General'),
-        page: String(d.page || ''),
-        message: String(d.message || ''),
-        votes: Number(d.votes || 0),
-        replyCount: Number(d.replyCount || 0) + (d.reply ? 1 : 0),
-        status: String(d.status || 'open'),
-        createdMs: ms,
-      });
-    });
-    docs.sort((a, b) => b.createdMs - a.createdMs);
-
-    const ratedDocs = docs.filter((x) => x.rating >= 1);
-    const avgStar = ratedDocs.length ? (ratedDocs.reduce((s, x) => s + x.rating, 0) / ratedDocs.length) : 0;
-    const totalLikes = docs.reduce((s, x) => s + x.votes + (x.rating >= 4 ? 1 : 0), 0);
-    const openCount = docs.filter((x) => x.status === 'open' && x.replyCount === 0).length;
-
-    const byGame = new Map();
-    for (const d of docs) {
-      const key = d.page || '(General VOLTARC)';
-      let g = byGame.get(key);
-      if (!g) {
-        g = { page: key, title: d.gameTitle, ratings: 0, stars: 0, comments: 0, likes: 0, replies: 0, lastMs: 0 };
-        byGame.set(key, g);
-      }
-      g.comments++;
-      g.likes += d.votes + (d.rating >= 4 ? 1 : 0);
-      g.replies += d.replyCount;
-      if (d.rating >= 1) { g.ratings++; g.stars += d.rating; }
-      if (d.createdMs > g.lastMs) g.lastMs = d.createdMs;
-    }
-    const gameRows = Array.from(byGame.values()).map((g) => ({
-      ...g,
-      avg: g.ratings ? g.stars / g.ratings : 0,
-    }));
-
-    paint(`
-      ${pageHead(EYEBROW, 'Ratings, likes & comments', 'Every 1–5★ game rating, like, player comment, and public reply posted on voltarc.codelove.in.')}
-      <div class="ph-actions gm-rev-bar">
-        <a class="btn primary" href="${CL.link({ src: 'comm', tab: 'overview', site: HOST })}">${icon('chat')}Reply &amp; Moderate in Community</a>
-        <a class="btn" href="https://${HOST}/" target="_blank" rel="noopener">Open VOLTARC ${icon('ext')}</a>
-      </div>
-      <div class="stat-row">
-        <div class="stat"><div class="stat-label">Average rating</div><div class="stat-value">${ratedDocs.length ? `★ ${avgStar.toFixed(1)}` : '—'}</div><div class="stat-sub">${num(ratedDocs.length)} star ratings</div></div>
-        <div class="stat"><div class="stat-label">Total likes</div><div class="stat-value">${num(totalLikes)}</div><div class="stat-sub">Game &amp; helpful likes</div></div>
-        <div class="stat"><div class="stat-label">Comments</div><div class="stat-value">${num(docs.length)}</div><div class="stat-sub">${num(openCount)} awaiting author reply</div></div>
-        <div class="stat"><div class="stat-label">Games reviewed</div><div class="stat-value">${num(gameRows.length)}</div><div class="stat-sub">Unique game pages</div></div>
-      </div>
-      <section class="card">
-        <div class="card-head"><h2>Games by ratings &amp; activity</h2><span class="muted">${num(gameRows.length)}</span></div>
-        ${gameRows.length ? '<div class="tbl gm-rev-games"></div>' : '<div class="empty">No game ratings or comments yet. Post the first one on any voltarc.codelove.in game page!</div>'}
-      </section>
-      <section class="card">
-        <div class="card-head"><h2>Latest comments &amp; ratings</h2><a class="link-btn" href="${CL.link({ src: 'comm', tab: 'overview', site: HOST })}">Reply as Author →</a></div>
-        ${docs.length ? '<div class="tbl gm-rev-recent"></div>' : '<div class="empty">No comments recorded yet.</div>'}
-      </section>`);
-
-    if (gameRows.length) {
-      table($('.gm-rev-games', app), [
-        { key: 'title', label: 'Game', html: (r) => r.page.startsWith('/') ? `<a href="https://${HOST}${esc(r.page)}#game-reviews" target="_blank" rel="noopener">${esc(r.title)} ${icon('ext')}</a><div class="note"><code>${esc(r.page)}</code></div>` : esc(r.title) },
-        { key: 'avg', label: 'Avg ★', num: true, fmt: (v) => v ? `★ ${v.toFixed(1)}` : '—' },
-        { key: 'ratings', label: 'Ratings', num: true, fmt: num },
-        { key: 'likes', label: 'Likes ♥', num: true, fmt: num },
-        { key: 'comments', label: 'Comments', num: true, fmt: num },
-        { key: 'replies', label: 'Replies', num: true, fmt: num },
-      ], gameRows, { sort: 'comments', pageSize: 25 });
-    }
-    if (docs.length) {
-      table($('.gm-rev-recent', app), [
-        { key: 'gameTitle', label: 'Game', html: (r) => r.page.startsWith('/') ? `<a href="https://${HOST}${esc(r.page)}#game-reviews" target="_blank" rel="noopener">${esc(r.gameTitle)}</a>` : esc(r.gameTitle) },
-        { key: 'name', label: 'Player', fmt: esc },
-        { key: 'rating', label: 'Rating', num: true, fmt: (v) => v ? '★'.repeat(v) : '—' },
-        { key: 'message', label: 'Comment', html: (r) => `<span>${esc(r.message.slice(0, 140))}${r.message.length > 140 ? '…' : ''}</span>` },
-        { key: 'votes', label: 'Likes', num: true, fmt: num },
-        { key: 'replyCount', label: 'Replies', num: true, fmt: num },
-        { key: 'id', label: 'Action', html: (r) => `<a class="btn sm" href="${CL.link({ src: 'comm', tab: 'overview', site: HOST })}">Reply</a>` },
-      ], docs, { sort: 'createdMs', pageSize: 30 });
-    }
-  }
-
   // ---------- route ----------
   async function route({ R, alive, tab }) {
     OWN.init();
@@ -655,7 +560,6 @@
       if (tab === 'entry') await viewEntry(alive);
       else if (tab === 'top') await viewTop(R, alive);
       else if (tab === 'new') await viewNew(R, alive);
-      else if (tab === 'reviews') await viewReviews(alive);
       else if (tab === 'portals') await viewPortals(alive);
       else await viewOverview(R, alive);
     } catch (e) {

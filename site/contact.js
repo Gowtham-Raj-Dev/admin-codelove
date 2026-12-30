@@ -1,4 +1,4 @@
-/* Contact (#/community/contact): private messages sent from the contact form of the sites.
+/* Inbox (#/inbox): private messages sent from the contact form of the sites.
  * contact/{id} = { site, name, email, topic, message, status: 'new' | 'done', createdAt }
  * Visitors can only add one; only the owner can read, mark or delete them. Replies go out by email. */
 (() => {
@@ -7,20 +7,23 @@
   const CFG = window.ADMIN_CONFIG || {};
   const NAMES = CFG.siteNames || {};
   const nameOf = (h) => NAMES[h] || h;
+  const OWNER = CFG.ownerEmail || '';
   const app = $('#app');
 
   let unsub = null, items = [], loaded = false, loadErr = null, redraw = null;
   const ui = { status: 'new', q: '', confirmDel: null };
 
   function changed() {
-    COMM.updateBadge();
+    updateBadge();
     if (redraw) redraw();
   }
-  // called by COMM.watch once the owner is signed in
+  // called by app.js whenever the sign-in changes
   function watch() {
+    const db = OWN.db(), u = OWN.user();
+    if (!db || !u || (OWNER && u.email !== OWNER)) { unwatch(); return; }
     if (unsub) return;
     loadErr = null;
-    unsub = OWN.db().collection('contact').orderBy('createdAt', 'desc').limit(500).onSnapshot((snap) => {
+    unsub = db.collection('contact').orderBy('createdAt', 'desc').limit(500).onSnapshot((snap) => {
       items = snap.docs.map((doc) => {
         const d = doc.data({ serverTimestamps: 'estimate' }) || {};
         return {
@@ -50,8 +53,12 @@
     unsub = null;
     items = [];
     loaded = false;
+    updateBadge();
   }
-  const openCount = () => items.filter((m) => !m.done).length;
+  function updateBadge() {
+    const u = OWN.user(), n = u && (!OWNER || u.email === OWNER) ? items.filter((m) => !m.done).length : 0;
+    document.querySelectorAll('[data-inbox-open]').forEach((b) => { b.hidden = !n; b.textContent = num(n); });
+  }
 
   const when = (d) => (d ? d.toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '');
   function replyLink(m) {
@@ -133,5 +140,14 @@
     redraw();
   }
 
-  window.CONTACT = { render, watch, unwatch, openCount };
+  async function route({ alive, site }) {
+    OWN.init();
+    const u = await OWN.authReady();
+    if (!alive()) return;
+    if (!u) return OWN.viewSignIn();
+    if (OWNER && u.email !== OWNER) return OWN.viewSignIn(`${u.email} is not allowed. Sign out (top right) and use ${OWNER}.`);
+    render(alive, site);
+  }
+
+  window.INBOX = { route, watch, unwatch, updateBadge, stop: () => { redraw = null; }, clear: () => {} };
 })();

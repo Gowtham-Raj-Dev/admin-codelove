@@ -18,14 +18,14 @@
   const NAV = [
     { src: 'rep', tabLabel: 'Dashboard', title: 'Dashboard', ic: 'grid', items: [['overview', 'Overview', 'overview'], ['daily', 'Daily report', 'report'], ['history', 'History', 'history']] },
     { src: 'growth', tabLabel: 'SEO Growth', title: 'SEO & Growth (25 Sites)', ic: 'trend', items: [['overview', '25-Site Matrix', 'grid'], ['opportunities', 'Opportunities', 'search'], ['models', 'models.codelove.in', 'verified'], ['weekly', 'Weekly Report', 'report'], ['recommendations', 'Recommendations', 'task']] },
-    { src: 'comm', tabLabel: 'Inbox', title: 'Inbox', ic: 'chat', items: [['contact', 'Contact', 'mail'], ['overview', 'Community', 'chat'], ['reviews', 'Reviews', 'verified'], ['sites', 'By site', 'globe']] },
+    { src: 'comm', tabLabel: 'Inbox', title: 'Inbox', ic: 'chat', items: [['contact', 'Contact messages', 'mail']] },
     { src: 'usr', tabLabel: 'Users', title: 'Users', ic: 'person', items: [['overview', 'Signed-in people', 'person'], ['emails', 'Emails', 'mail'], ['regular', 'Regular visitors', 'history'], ['searches', 'What they search', 'search']] },
     { src: 'own', tabLabel: 'Analytics', title: 'CodeLove Analytics', ic: 'heart', items: [['overview', 'Overview', 'overview'], ['sources', 'Sources', 'globe'], ['daily', 'Daily report', 'report'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live'], ['tracker', 'Tracker', 'code']] },
     { src: 'ga', group: 'google', tabLabel: 'Google Analytics', title: 'Google Analytics', ic: 'bars', items: [['overview', 'Overview', 'overview'], ['pages', 'Pages', 'pages'], ['live', 'Live', 'live']] },
     { src: 'gsc', group: 'google', tabLabel: 'Google Search', title: 'Google Search', ic: 'search', items: [['overview', 'Keywords', 'key'], ['pages', 'Pages', 'pages'], ['index', 'Index status', 'task'], ['missing', 'Not showing', 'eyeoff']] },
     { src: 'ads', group: 'google', tabLabel: 'AdSense', title: 'AdSense', ic: 'coin', items: [['overview', 'Overview', 'overview'], ['sites', 'Sites & approval', 'verified'], ['setup', 'Setup', 'setup']] },
     { src: 'am', tabLabel: 'Ads', title: 'Ads', ic: 'trend', items: [['status', 'Ads status', 'verified'], ['overview', 'AdMaven', 'coin'], ['daily', 'Daily revenue', 'report'], ['impact', 'Before vs after ads', 'trend'], ['countries', 'Countries', 'globe'], ['setup', 'Setup', 'setup']] },
-    { src: 'gm', tabLabel: 'Games', title: 'Game Revenue', ic: 'game', items: [['overview', 'Overview', 'overview'], ['top', 'Most played', 'trend'], ['new', 'New games', 'addlink'], ['reviews', 'Ratings & comments', 'chat'], ['entry', 'Enter revenue', 'coin'], ['portals', 'Partner portals', 'ext']] },
+    { src: 'gm', tabLabel: 'Games', title: 'Game Revenue', ic: 'game', items: [['overview', 'Overview', 'overview'], ['top', 'Most played', 'trend'], ['new', 'New games', 'addlink'], ['entry', 'Enter revenue', 'coin'], ['portals', 'Partner portals', 'ext']] },
     { src: 'tools', tabLabel: 'Tools', title: 'Tools', ic: 'tool', items: [['overview', 'Site health', 'health'], ['uptime', 'Uptime', 'uptime'], ['checker', 'Page checker', 'fact'], ['broken', 'Broken links', 'linkoff'], ['ranks', 'Rank tracker', 'trend'], ['speed', 'PageSpeed', 'gauge'], ['utm', 'UTM link builder', 'addlink'], ['links', 'Quick links', 'bookmarks']] },
     { src: 'net', tabLabel: 'Network', title: 'Network & Floater', ic: 'globe', items: [['overview', 'Floater & Footer', 'globe'], ['sites', 'Login Sites', 'person'], ['embed', 'Embed & Guide', 'code']] },
   ];
@@ -35,8 +35,8 @@
   // Last sub-page opened in each section, so going back to a tab returns to where you were.
   const lastTab = { comm: 'contact' }; // the Inbox opens on Contact
   const lastGroupSrc = {}; // group -> member section last opened (the "Google" rail item returns there)
-  const BASE = { own: '#', ga: '#/ga', gsc: '#/search', rep: '#/reports', growth: '#/growth', ads: '#/adsense', tools: '#/tools', comm: '#/community', usr: '#/users', gm: '#/games', am: '#/admaven', net: '#/network' };
-  const SECTION = { own: () => OWN, ga: () => GA, gsc: () => GSC, rep: () => REP, growth: () => GROWTH, ads: () => ADS, tools: () => TOOLS, comm: () => COMM, usr: () => USERS, gm: () => GAMES, am: () => ADMAVEN, net: () => NET };
+  const BASE = { own: '#', ga: '#/ga', gsc: '#/search', rep: '#/reports', growth: '#/growth', ads: '#/adsense', tools: '#/tools', comm: '#/inbox', usr: '#/users', gm: '#/games', am: '#/admaven', net: '#/network' };
+  const SECTION = { own: () => OWN, ga: () => GA, gsc: () => GSC, rep: () => REP, growth: () => GROWTH, ads: () => ADS, tools: () => TOOLS, comm: () => INBOX, usr: () => USERS, gm: () => GAMES, am: () => ADMAVEN, net: () => NET };
 
   function parse() {
     const raw = (location.hash || '#/').slice(1) || '/';
@@ -44,7 +44,7 @@
     let path = qi >= 0 ? raw.slice(0, qi) : raw;
     const params = new URLSearchParams(qi >= 0 ? raw.slice(qi + 1) : '');
     let src = 'own';
-    for (const [s, pre] of [['ga', '/ga'], ['gsc', '/search'], ['rep', '/reports'], ['growth', '/growth'], ['ads', '/adsense'], ['tools', '/tools'], ['comm', '/community'], ['usr', '/users'], ['gm', '/games'], ['am', '/admaven'], ['net', '/network']]) if (path === pre || path.startsWith(pre + '/')) { src = s; path = path.slice(pre.length) || '/'; }
+    for (const [s, pre] of [['ga', '/ga'], ['gsc', '/search'], ['rep', '/reports'], ['growth', '/growth'], ['ads', '/adsense'], ['tools', '/tools'], ['comm', '/inbox'], ['comm', '/community'], ['usr', '/users'], ['gm', '/games'], ['am', '/admaven'], ['net', '/network']]) if (path === pre || path.startsWith(pre + '/')) { src = s; path = path.slice(pre.length) || '/'; }
     let site = params.get('site') || null, tab = 'overview';
     if (path.startsWith('/site/')) site = decodeURIComponent(path.slice(6));
     else if (path.startsWith('/daily') && src === 'own') tab = 'daily';
@@ -56,19 +56,17 @@
     else if (path.startsWith('/index') && src === 'gsc') tab = 'index';
     else if (src === 'ads' && path.startsWith('/sites')) tab = 'sites';
     else if (src === 'ads' && path.startsWith('/setup')) tab = 'setup';
-    else if (src === 'comm' && path.startsWith('/sites')) tab = 'sites';
-    else if (src === 'comm' && path.startsWith('/reviews')) tab = 'reviews';
-    else if (src === 'comm' && path.startsWith('/contact')) tab = 'contact';
     // Braces matter: without them the 'rep' branch became the else of the tools loop's inner if,
     // so #/reports/daily and #/reports/history always fell back to the Dashboard.
     else if (src === 'tools') { for (const t of ['checker', 'speed', 'utm', 'links', 'broken', 'uptime', 'ranks']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'rep') { for (const t of ['daily', 'history', 'view', 'compare']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'growth') { for (const t of ['opportunities', 'models', 'weekly', 'recommendations']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'usr') { for (const t of ['emails', 'regular', 'searches']) if (path.startsWith('/' + t)) tab = t; }
-    else if (src === 'gm') { for (const t of ['top', 'new', 'reviews', 'entry', 'portals']) if (path.startsWith('/' + t)) tab = t; }
+    else if (src === 'gm') { for (const t of ['top', 'new', 'entry', 'portals']) if (path.startsWith('/' + t)) tab = t; }
     // #/admaven/admaven and the old #/admaven/adsterra (Adsterra was removed) stay 'overview': the AdMaven page
     else if (src === 'am') { for (const t of ['countries', 'setup', 'impact', 'daily', 'status']) if (path.startsWith('/' + t)) tab = t; }
     else if (src === 'net') { for (const t of ['sites', 'embed']) if (path.startsWith('/' + t)) tab = t; }
+    if (src === 'comm') tab = 'contact'; // the Inbox has one page
     if (site) site = site.toLowerCase().replace(/[^a-z0-9.-]/g, '') || null;
     return { src, tab, site, params };
   }
@@ -106,11 +104,9 @@
     const on = state.src === g.src && (state.tab === tab || (tab === 'history' && (state.tab === 'view' || state.tab === 'compare')));
     const badge = g.src === 'own' && tab === 'live'
       ? '<span class="nav-count" data-live-count hidden></span>'
-      : g.src === 'comm' && tab === 'overview'
-        ? '<span class="nav-count" data-comm-open hidden></span>'
-        : g.src === 'comm' && tab === 'contact'
-          ? '<span class="nav-count" data-contact-open hidden></span>'
-          : '';
+      : g.src === 'comm'
+        ? '<span class="nav-count" data-inbox-open hidden></span>'
+        : '';
     return `<a href="${link({ src: g.src, tab, site: tab === 'tracker' ? null : state.site })}" class="nav-item${on ? ' on' : ''}"${on ? ' aria-current="page"' : ''}>${itemIcon(g.src, tab, ic)}<span>${label}</span>${badge}</a>`;
   }).join('');
   function renderNav() {
@@ -165,15 +161,14 @@
     const repOther = state.src === 'rep' && ['history', 'view', 'compare'].includes(state.tab);
     const adsOther = state.src === 'ads' && state.tab !== 'overview';
     const tools = state.src === 'tools', toolsNoSite = tools && !['overview', 'speed', 'checker', 'broken', 'ranks'].includes(state.tab);
-    const commSites = state.src === 'comm' && state.tab === 'sites';
-    const gmEntry = state.src === 'gm' && (state.tab === 'entry' || state.tab === 'portals' || state.tab === 'reviews');
+    const gmEntry = state.src === 'gm' && (state.tab === 'entry' || state.tab === 'portals');
     const ownDaily = state.src === 'own' && (state.tab === 'daily' || state.tab === 'sources'); // both pick their own days/months on the page
     const amSetup = state.src === 'am' && (state.tab === 'setup' || state.tab === 'impact' || state.tab === 'daily' || state.tab === 'status'); // Daily revenue has its own From/To on the page; Ads status is not date based
     const netSites = state.src === 'net' && state.tab === 'sites';
     rb.disabled = state.tab === 'live' || state.tab === 'tracker' || ownDaily || repOther || adsOther || gmEntry || amSetup || state.src === 'comm' || (state.src === 'net' && !netSites) || (tools && state.tab !== 'ranks');
     rb.title = rb.disabled ? (repOther ? 'Saved reports keep the range they were made with' : 'This page is not date based') : '';
     sb.innerHTML = `${state.site ? favicon(state.site) : icon('globe')}<span class="dd-text"><b>${esc(state.site || 'All sites')}</b></span>${icon('chev')}`;
-    sb.disabled = state.tab === 'tracker' || repOther || adsOther || toolsNoSite || commSites || state.src === 'gm' || state.src === 'am' || (state.src === 'net' && !netSites);
+    sb.disabled = state.tab === 'tracker' || repOther || adsOther || toolsNoSite || state.src === 'gm' || state.src === 'am' || (state.src === 'net' && !netSites);
     $('#refresh').innerHTML = icon('refresh');
   }
 
@@ -232,7 +227,7 @@
   $('#refresh').addEventListener('click', () => {
     const b = $('#refresh');
     b.classList.add('spin'); setTimeout(() => b.classList.remove('spin'), 700);
-    OWN.clear(); GA.clear(); GSC.clear(); REP.clear(); if (window.GROWTH) GROWTH.clear(); ADS.clear(); TOOLS.clear(); COMM.clear(); USERS.clear(); GAMES.clear(); ADMAVEN.clear(); NET.clear(); route();
+    OWN.clear(); GA.clear(); GSC.clear(); REP.clear(); if (window.GROWTH) GROWTH.clear(); ADS.clear(); TOOLS.clear(); INBOX.clear(); USERS.clear(); GAMES.clear(); ADMAVEN.clear(); NET.clear(); route();
   });
 
   // ---------- account + theme ----------
@@ -304,7 +299,7 @@
     const id = ++renderId;
     const alive = () => id === renderId;
     hideTip(); closePop(false);
-    OWN.stop(); GA.stop(); COMM.stop();
+    OWN.stop(); GA.stop(); INBOX.stop();
     const prev = state;
     // old Ads links (the separate AdMaven page, and Adsterra which was removed) now show the AdMaven page at #/admaven
     if (/^#\/admaven\/(admaven|adsterra)(?=$|[/?])/.test(location.hash)) history.replaceState(null, '', '#/admaven');
@@ -317,7 +312,7 @@
     document.body.dataset.src = state.src;
     renderNav(); renderFilters(); renderAccount();
     OWN.updateBadge();
-    COMM.updateBadge();
+    INBOX.updateBadge();
     const ctx = { R: currentRange(), alive, site: state.site, tab: state.tab, params: state.params };
     SECTION[state.src]().route(ctx);
   }
@@ -326,6 +321,6 @@
 
   OWN.init();
   TOOLS2.startUptime(); // background uptime checks + red alert on every page when a site is down
-  OWN.onAuth(() => { renderAccount(); renderNav(); OWN.updateBadge(); COMM.watch(); COMM.updateBadge(); if (state.src === 'own' || state.src === 'comm' || state.src === 'usr' || state.src === 'gm' || state.src === 'net') route(); });
+  OWN.onAuth(() => { renderAccount(); renderNav(); OWN.updateBadge(); INBOX.watch(); INBOX.updateBadge(); if (state.src === 'own' || state.src === 'comm' || state.src === 'usr' || state.src === 'gm' || state.src === 'net') route(); });
   route();
 })();
