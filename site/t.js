@@ -786,7 +786,7 @@
     + '.w .fab:hover{transform:translateY(-50%);background:#1b1e27}.w .fab:active{transform:translateY(-50%)}.w .fab.drag{cursor:grabbing;background:#1b1e27}'
     + '.w .fab:focus-visible{outline-offset:-3px}'
     + '.w .fab img,.w.open .fab img{width:18px;height:18px;border-radius:5px;opacity:1;transform:none;pointer-events:none}'
-    + '.nm{display:flex;flex-direction:column;align-items:center}.nm b{font-size:10px;line-height:11px;font-weight:600}'
+    + '.nm{writing-mode:vertical-rl;transform:rotate(180deg);font-size:11.5px;font-weight:600;letter-spacing:.02em;line-height:1;white-space:nowrap}'
     + '.ar{width:13px;height:13px;color:#93c5fd;transition:transform .3s}.open .ar{transform:rotate(180deg)}'
     + '.w.open .fab,.w.open .fab:hover{right:var(--dw)}'
     // page dimmed behind the drawer
@@ -948,7 +948,7 @@
       + '</style>'
       + '<div class="w">'
       + '<button type="button" class="fab" aria-haspopup="dialog" aria-expanded="false" aria-label="Open ' + esc(netCfg.title) + ' (' + items.length + ' sites)" title="' + esc(netCfg.title) + '">'
-      + '<img src="' + LOGO + '" alt="">' + (tab ? '<span class="nm" aria-hidden="true">' + 'CodeLove'.split('').map(function (c) { return '<b>' + c + '</b>'; }).join('') + '</span><i class="ar">' + ICO.arrow + '</i>' : '<i class="fx">' + ICO.x + '</i><span class="cnt">' + items.length + '</span>') + '</button>'
+      + '<img src="' + LOGO + '" alt="">' + (tab ? '<span class="nm">CodeLove</span><i class="ar">' + ICO.arrow + '</i>' : '<i class="fx">' + ICO.x + '</i><span class="cnt">' + items.length + '</span>') + '</button>'
       + '<div class="scrim"></div>'
       + '<section class="box" role="dialog" aria-modal="false" aria-label="' + esc(netCfg.title) + '">'
       + '<span class="grab" aria-hidden="true"></span>'
