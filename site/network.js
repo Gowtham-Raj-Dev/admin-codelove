@@ -118,8 +118,7 @@
       on: true,
       fl: true,
       ft: true,
-      pos: 'bottom-right',
-      title: 'CodeLove Community',
+      title: 'CodeLove Network',
       sub: 'All free 3D assets, AI tools, video utilities & games',
       s: list.map(defaultItem),
     };
@@ -147,8 +146,7 @@
         on: docData.on !== false,
         fl: parsed.fl !== false,
         ft: parsed.ft !== false,
-        pos: parsed.pos === 'middle-right' ? 'middle-right' : 'bottom-right',
-        title: String(docData.s || def.title).slice(0, 120),
+        title: String(docData.s && docData.s !== 'CodeLove Community' ? docData.s : def.title).slice(0, 120),
         sub: String(parsed.sub || def.sub).slice(0, 160),
         s: mapped.length ? mapped : def.s,
       };
@@ -162,7 +160,6 @@
       v: 1,
       fl: !!st.fl,
       ft: !!st.ft,
-      pos: st.pos === 'middle-right' ? 'middle-right' : 'bottom-right',
       sub: String(st.sub || '').slice(0, 160),
       s: st.s.map((x) => {
         const o = {
@@ -180,7 +177,7 @@
     };
     return {
       on: !!st.on,
-      s: String(st.title || 'CodeLove Community').slice(0, 200),
+      s: String(st.title || 'CodeLove Network').slice(0, 200),
       n: 'CodeLove',
       l: 'https://codelove.in',
       at: Date.now(),
@@ -1040,7 +1037,7 @@
     if (tab === 'embed') {
       paint(pageHead(EYEBROW, 'Embed & Setup', 'Every site with t.js gets the live CodeLove floater and footer sync automatically')
         + `<section class="card"><div class="card-head"><h2>One script powers everything</h2></div>
-          <p class="note" style="margin-top:0">Any <code>*.codelove.in</code> site with this single line in <code>&lt;head&gt;</code> or layout gets the right-side floating CodeLove button, Community Sites box, and live Footer toggles automatically with zero rebuilds.</p>
+          <p class="note" style="margin-top:0">Any <code>*.codelove.in</code> site with this single line in <code>&lt;head&gt;</code> or layout gets the right-side CodeLove tab with the list of sites, and live Footer toggles automatically with zero rebuilds.</p>
           <div class="code-row"><pre class="code">${esc('<script defer src="https://admin.codelove.in/t.js"></script>')}</pre><button type="button" class="btn sm" id="netCopy">${icon('copy')}Copy</button></div>
           <p class="note" style="margin-top:12px"><b>How footer sync works:</b> Keep your existing footer design (<code>&lt;nav aria-label="CodeLove network"&gt;</code> or heading <code>CodeLove network</code>). When you turn Footer OFF globally or hide a site in Admin, <code>t.js</code> hides/shows it live matching your site's existing footer theme; new websites added here clone your footer link style automatically.</p>
         </section>`);
@@ -1148,16 +1145,6 @@
             </div>
             <label class="net-sw"><input type="checkbox" id="netFt" ${st.ft ? 'checked' : ''}><span id="netFtLbl">${st.ft ? 'ON' : 'OFF'}</span></label>
           </div>
-          <div class="net-mbox">
-            <div>
-              <b>Floater Position</b>
-              <p class="note" style="margin:2px 0 0">Where the floating CodeLove badge pins on screen.</p>
-            </div>
-            <select id="netPos" class="net-inp">
-              <option value="bottom-right" ${st.pos === 'bottom-right' ? 'selected' : ''}>Bottom Right</option>
-              <option value="middle-right" ${st.pos === 'middle-right' ? 'selected' : ''}>Middle Right</option>
-            </select>
-          </div>
         </div>
         <div class="net-meta-grid">
           <label><span>Drawer Title</span><input type="text" class="net-inp" id="netTitle" value="${esc(st.title)}" maxlength="80"></label>
@@ -1257,7 +1244,6 @@
 
       $('#netFl', master).onchange = (e) => { st.fl = e.target.checked; syncInPlace(); };
       $('#netFt', master).onchange = (e) => { st.ft = e.target.checked; syncInPlace(); };
-      $('#netPos', master).onchange = (e) => { st.pos = e.target.value; };
       $('#netTitle', master).oninput = (e) => { st.title = e.target.value; };
       $('#netSub', master).oninput = (e) => { st.sub = e.target.value; };
 
