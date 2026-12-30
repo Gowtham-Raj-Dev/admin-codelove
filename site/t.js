@@ -585,7 +585,7 @@
     var text = cfg[2] || (name + ' gets new features often. Leave your email and we’ll tell you when they’re out.');
     var box = document.createElement('div');
     box.setAttribute('data-cl-ask', '');
-    box.style.cssText = 'position:fixed;z-index:2147483000;right:16px;bottom:' + (document.querySelector('[data-cl-floater]') ? 88 : 16) + 'px;left:auto;';
+    box.style.cssText = 'position:fixed;z-index:2147483000;right:16px;bottom:' + askBottom(88, 16) + 'px;left:auto;';
     var root = box.attachShadow ? box.attachShadow({ mode: 'open' }) : box;
     function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
     root.innerHTML = '<style>'
@@ -606,7 +606,7 @@
       + '<span class="err" hidden></span><button class="go" type="submit">Send me updates</button></form>'
       + '<div class="n">Only ' + esc(name) + ' news, no spam. Reply “stop” to any mail to stop them.</div>'
       + '<button class="later" type="button">Not now</button></div></div>';
-    if (innerWidth <= 480) box.style.cssText = 'position:fixed;z-index:2147483000;left:12px;right:12px;bottom:' + (document.querySelector('[data-cl-floater]') ? 80 : 12) + 'px;';
+    if (innerWidth <= 480) box.style.cssText = 'position:fixed;z-index:2147483000;left:12px;right:12px;bottom:' + askBottom(80, 12) + 'px;';
     document.body.appendChild(box);
     var q = function (s) { return root.querySelector(s); };
     var close = function (snooze) { if (snooze) ls(ASK_LATER, String(Date.now())); box.remove(); };
@@ -770,6 +770,12 @@
       });
     } catch (e) { }
   }
+  // Sites that show the floater as a slim tab on the right edge (logo, CodeLove, arrow) that pulls out a full-height
+  // drawer, instead of the round button. Add a host here to switch it over; ?cl_tab=1 previews it on any site.
+  var TAB_HOSTS = { 'videocut.codelove.in': 1 };
+  function edgeTab() { return !!TAB_HOSTS[host] || /[?&]cl_tab=1/.test(location.search); }
+  // how far the "get updates" card stays off the bottom, so it does not cover the round button
+  function askBottom(withButton, without) { return document.querySelector('[data-cl-floater]') && !edgeTab() ? withButton : without; }
   function renderFloater(netCfg) {
     var prev = document.querySelector('[data-cl-floater]');
     var items = (netCfg.s || []).filter(function (x) { return x.fl !== false; });
@@ -788,14 +794,15 @@
       prev.setAttribute('data-cl-floater', '');
       document.body.appendChild(prev);
     }
-    prev.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483600;';
+    prev.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483600;' + (edgeTab() ? 'overflow:hidden;overflow:clip;' : '');
     var root = prev.shadowRoot || (prev.attachShadow ? prev.attachShadow({ mode: 'open' }) : prev);
     function esc(s) { return String(s || '').replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
-    var mid = netCfg.pos === 'middle-right';
+    var tab = edgeTab(), mid = !tab && netCfg.pos === 'middle-right';
     var LOGO = 'https://admin.codelove.in/img/codelove.png';
     var ICO = {
       search: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
       x: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>',
+      arrow: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m14.5 6-6 6 6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>',
       go: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 16 16 8M9 8h7v7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>'
     };
 
@@ -890,11 +897,24 @@
       + '.tile{align-items:center;padding:10px 12px}.tb-desc{-webkit-line-clamp:1}.go{top:50%;margin-top:-7.5px;opacity:.5;transform:none}'
       + '.ft{padding:10px 16px 12px}'
       + '}'
+      // edge tab + drawer: both move with "right" so the tab stays attached to the drawer while it slides
+      + (tab ? '.w{--dw:min(420px,calc(100% - 46px))}'
+        + '.w .fab{position:absolute;top:44%;right:0;bottom:auto;margin:0;transform:translateY(-50%);width:38px;height:auto;padding:7px 0 9px;border-radius:14px 0 0 14px;background:#0c0d12;color:#fff;display:flex;flex-direction:column;align-items:center;gap:9px;z-index:5;'
+        + 'box-shadow:inset 1px 0 0 rgba(255,255,255,.14),inset 0 1px 0 rgba(255,255,255,.14),inset 0 -1px 0 rgba(255,255,255,.14),-6px 8px 22px -8px rgba(0,0,0,.45);transition:right .32s cubic-bezier(.2,.8,.2,1),width .18s ease,background .18s}'
+        + '.w .fab:hover{width:43px;transform:translateY(-50%);background:#16181f}.w .fab:active{transform:translateY(-50%)}'
+        + '.w .fab:focus-visible{outline-offset:-3px}'
+        + '.w .fab img,.w.open .fab img{width:28px;height:28px;border-radius:9px;opacity:1;transform:none}'
+        + '.nm{writing-mode:vertical-rl;transform:rotate(180deg);font-size:13px;font-weight:700;letter-spacing:.02em;line-height:1;white-space:nowrap}'
+        + '.ar{width:18px;height:18px;color:#93c5fd;transition:transform .3s}.open .ar{transform:rotate(180deg)}'
+        + '.w .box{position:absolute;top:0;bottom:0;left:auto;right:calc(var(--dw) * -1);width:var(--dw);max-height:none;border-radius:0;transform:none;opacity:1;padding-bottom:env(safe-area-inset-bottom);z-index:4;transition:right .32s cubic-bezier(.2,.8,.2,1),visibility 0s linear .32s}'
+        + '.w.open .box{right:0;transform:none;transition:right .32s cubic-bezier(.2,.8,.2,1),visibility 0s}'
+        + '.w.open .fab,.w.open .fab:hover{right:var(--dw);width:38px}'
+        + '.w .grab{display:none}' : '')
       + '@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}'
       + '</style>'
       + '<div class="w">'
       + '<button type="button" class="fab" aria-haspopup="dialog" aria-expanded="false" aria-label="Open ' + esc(netCfg.title) + ' (' + items.length + ' sites)" title="' + esc(netCfg.title) + '">'
-      + '<img src="' + LOGO + '" alt=""><i class="fx">' + ICO.x + '</i><span class="cnt">' + items.length + '</span></button>'
+      + '<img src="' + LOGO + '" alt="">' + (tab ? '<span class="nm">CodeLove</span><i class="ar">' + ICO.arrow + '</i>' : '<i class="fx">' + ICO.x + '</i><span class="cnt">' + items.length + '</span>') + '</button>'
       + '<div class="scrim"></div>'
       + '<section class="box" role="dialog" aria-modal="false" aria-label="' + esc(netCfg.title) + '">'
       + '<span class="grab" aria-hidden="true"></span>'
