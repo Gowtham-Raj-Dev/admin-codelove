@@ -89,6 +89,18 @@ window.ADMIN_CONFIG = {
   // (codeloveFetch, youtube-for-me/functions/src/codelove/fetch.ts), signed in as the owner.
   fetchProxy: 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveFetch',
 
+  // YouTube page: live numbers of the channels (codeloveYouTube, youtube-for-me/functions/src/codelove/youtube.ts;
+  // the list of channels is in that file), and the app where a channel is connected.
+  youtubeApi: 'https://asia-south1-fir-4b5dc.cloudfunctions.net/codeloveYouTube',
+  youtubeApp: 'https://myyoutube.codelove.in/youtube',
+  // names to show when a channel can't be loaded
+  youtubeNames: {
+    'UCO8HhGsyQqAjG1KEHzJA4iA': 'CodeLove',
+    'UCtlDeUnpHcZ6aZ2pxfXKqAQ': 'Ulagam Ippo',
+    'UCaT75hXNwrj_v7qwbZezg2w': 'Decrypted Things',
+    'UC33c06OlIA1U-vrY04hN3WQ': 'Eppadi Nu Paarkalam',
+  },
+
   // {link} in a mail for a source that is not a *.codelove.in host (hosts link to themselves).
   sourceLinks: {
     'Admin / Webly': 'https://webly.codelove.in',

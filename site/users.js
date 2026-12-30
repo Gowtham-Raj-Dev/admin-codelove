@@ -546,7 +546,23 @@
   // Links carry utm_source=email, so t.js counts those visits as source "email" (Analytics → Sources).
   const utm = (url, c) => `${url}${url.includes('?') ? '&' : '?'}utm_source=email&utm_medium=email&utm_campaign=${c}`;
   const MS = 'https://minisites.codelove.in', MSC = 'minisites_promo';
+  // The New Year update mail: what is new, the ads, and every site with one line about it.
+  const UPC = 'update_dec2026';
+  const ALL_SITES = [
+    ['Websites and links', [['minisites.codelove.in', 'MiniSites', 'make your own website'], ['linkinbio.codelove.in', 'Link in Bio', 'one page for all your links'], ['webly.codelove.in', 'Webly', 'visitor numbers for your website']]],
+    ['Video', [['videomaker.codelove.in', 'Video Maker', 'make videos in the browser'], ['videocut.codelove.in', 'Video Cut', 'cut and edit videos'], ['utubeflow.codelove.in', 'UTubeFlow', 'schedule your YouTube uploads'], ['videotogif.codelove.in', 'Video to GIF', 'turn a video into a GIF'], ['videotoimages.codelove.in', 'Video to Images', 'save frames of a video as pictures'], ['satisfying-video-maker.codelove.in', 'Satisfying Video Maker', 'make satisfying loop videos'], ['downloader.codelove.in', 'Insta Downloader', 'save Instagram videos']]],
+    ['Audio', [['audiototext.codelove.in', 'Audio to Text', 'turn speech into text'], ['audiotranslator.codelove.in', 'Audio Translator', 'translate speech'], ['noiseremover.codelove.in', 'Noise Remover', 'clean background noise']]],
+    ['3D and design', [['models.codelove.in', '3D Models', 'free 3D models'], ['3ddesigns.codelove.in', '3D Designs', 'animated 3D designs'], ['pbr-textures.codelove.in', 'PBR Textures', 'free textures for 3D'], ['hdri.codelove.in', 'HDRI Studio', 'free 3D skies'], ['icons.codelove.in', 'VectorIcons', 'free SVG icons']]],
+    ['Games and apps', [['games.codelove.in', '3D Games', 'free 3D games'], ['voltarc.codelove.in', 'VOLTARC', 'thousands of browser games'], ['javaplay.codelove.in', 'JavaPlay', 'old Java phone games'], ['apps.codelove.in', 'CodeLove Apps', 'free Android apps']]],
+    ['More', [['toolkit.codelove.in', 'Toolkit', 'image, PDF and other daily tools'], ['codelove.in', 'CodeLove', 'everything in one place']]],
+  ];
+  const siteList = (c) => ALL_SITES.map(([title, list]) => `**${title}**\n${list.map(([h, n, what]) => `• [${n}](${utm(`https://${h}/`, c)}): ${what}`).join('\n')}`).join('\n\n');
   const CAMPAIGNS = {
+    update: {
+      name: 'Update mail',
+      subject: 'New features on all our websites (and a small note about ads)',
+      body: `Hi {name},\n\nThanks for using {site}! Here is a short update from me.\n\n**New features**\nWe have added new features across our websites. Open the one you use and take a look.\n\n**Make a website with Claude, free on MiniSites**\nMiniSites now works with Claude. Tell Claude what website you want in your own words, and it builds the pages and puts them online for you:\n1. Sign in on MiniSites and open **Website Builder**, then the **Upload folder** tab.\n2. Under **Connect AI (MCP)**, make your AI address and copy it.\n3. In Claude, add it as a custom connector, then ask for your website.\nKeep that address private: anyone who has it can change your website.\n\n[button: Try it on MiniSites](${utm(MS + '/features', UPC)})\n\n**About the ads**\nYou may see ads on some of our websites. They help us keep the tools free. If one gets in your way, just close it and carry on with your work.\n\n**Something not working?**\nIf a feature doesn't work, or you find a bug or any other problem, please write to us on the contact page. I read every message.\n[codelove.in/contact](${utm('https://codelove.in/contact', UPC)})\n\n**All our websites**\n\n${siteList(UPC)}\n\nThanks,\nGowtham\nhttps://codelove.in`,
+    },
     minisites: {
       name: 'MiniSites promo',
       subject: 'Make your own free website in 5 minutes 🌐',

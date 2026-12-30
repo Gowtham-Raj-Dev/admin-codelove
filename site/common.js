@@ -151,7 +151,7 @@
   };
   const icon = (name, cls = '') => `<svg class="ic ic-${name}${cls ? ' ' + cls : ''}" viewBox="0 -960 960 960" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="${ICONS[name] || ''}"/></svg>`;
   // Real product logos (site/img) for the Google services and CodeLove itself.
-  const LOGOS = { own: 'img/codelove.png', ga: 'img/ga.svg', gsc: 'img/search-console.png', ads: 'img/adsense.png', speed: 'img/pagespeed.png' };
+  const LOGOS = { own: 'img/codelove.png', ga: 'img/ga.svg', gsc: 'img/search-console.png', ads: 'img/adsense.png', speed: 'img/pagespeed.png', yt: 'img/youtube.svg' };
   const logo = (key, cls = '') => LOGOS[key] ? `<img class="logo-img${cls ? ' ' + cls : ''}" src="${LOGOS[key]}" alt="" width="20" height="20" decoding="async">` : '';
   // Site favicon. Next.js / static sites may serve /favicon.ico, /icon.svg, /favicon.svg, or /favicon-48.png,
   // so try common icon paths in order, remember the working path in sessionStorage, and fall back to first letter.
