@@ -106,6 +106,7 @@
       <div class="yt-head">${pic(c)}<div><b>${esc(nameOf(c))}</b><a class="note" href="https://www.youtube.com/channel/${esc(c.id)}" target="_blank" rel="noopener">${esc(c.handle || 'Open channel')}</a></div>${live > 0 ? `<span class="yt-up" title="New views since you opened this page">+${num(live)} now</span>` : ''}</div>
       <dl class="yt-nums"><div><dt>Subscribers</dt><dd>${num(c.subs)}</dd></div><div><dt>Total views</dt><dd>${num(c.views)}</dd></div><div><dt>Videos</dt><dd>${num(c.videos)}</dd></div></dl>
       <dl class="yt-nums yt-grow">
+        <div class="yt-hour"><dt>Last 60 minutes</dt><dd>${plus(c.hour)}</dd><span>${since(c.hourSince)}</span></div>
         ${box('Today', plus(c.today), since(c.todaySince))}${box('Last 24 hours', plus(c.day), since(c.daySince))}
         ${has ? box('Last 7 days', num(S(7, (d) => d.views)), 'views') + box('Last 28 days', num(S(28, (d) => d.views)), 'views')
           + box('Watch time', dur(S(28, (d) => d.minutes) * 60), '28 days') + box('Subscribers', plus(S(28, (d) => d.gained - d.lost)), '28 days') : ''}
@@ -122,6 +123,7 @@
     { key: 'title', label: 'Video', html: videoCell, cls: 'yt-c-vid' },
     { key: 'at', label: 'Published', num: true, html: (v) => esc(when(v.published)) },
     { key: 'views', label: 'Views', num: true, fmt: num, bar: true },
+    { key: 'hour', label: '60 min', num: true, fmt: plus },
     { key: 'today', label: 'Today', num: true, fmt: plus },
     { key: 'day', label: '24 hours', num: true, fmt: plus },
     { key: 'likes', label: 'Likes', num: true, fmt: num },
@@ -134,7 +136,7 @@
       const part = ok.some((c) => c.daySince);
       paint(head('Channels', `${num(ok.reduce((a, c) => a + c.subs, 0))} subscribers · ${num(ok.reduce((a, c) => a + c.views, 0))} views in total`) + chips()
         + `<div class="yt-cards">${list.map(card).join('')}</div>`
-        + `<p class="note yt-gap">Today and Last 24 hours are counted live here${part ? '. The counting is new, so until it has run for a day, older videos count only from its start and videos posted in that time count in full' : ''}. 7 and 28 days come from YouTube Analytics, which is 1–2 days late.</p>`
+        + `<p class="note yt-gap">Last 60 minutes, Today and Last 24 hours are counted here every 10 minutes${part ? '. The counting is new, so until it has run for a day, older videos count only from its start and videos posted in that time count in full' : ''}. 7 and 28 days come from YouTube Analytics, which is 1–2 days late.</p>`
         + periods() + '<div id="ytChart"></div>' + missingNote(list)
         + `<section class="card"><div class="card-head"><h2>Newest videos</h2><a href="#/youtube/videos">All videos</a></div><div class="tbl" id="ytVideos"></div></section>`);
       if (rows.length) $('#ytChart').replaceWith(dayChart(rows));
