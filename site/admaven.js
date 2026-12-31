@@ -3,6 +3,7 @@
  *   #/admaven/status     Ads status: every site's ads, why, live check (adstatus.js)
  *   #/admaven/daily      Daily revenue table (own From/To filter, default since ads started) with totals + CSV;
  *                        By day (a day opens to its sites + impressions) or By site (matrix), from one call per site
+ *   #/admaven/compare    Our count of opened Pop ads vs AdMaven's impressions, with a reading
  *   #/admaven/impact     Before vs after ads (our own tracker)
  *   #/admaven/countries  CPM per country                  #/admaven/setup     AdMaven API key
  *
@@ -393,43 +394,101 @@
       for (const k in m) {
         const x = /^ad%20(\d{4}-\d\d-\d\d)%20%3A%3A%20Pop%20(1|2|3|4)/.exec(k);
         if (!x || x[1] < a || x[1] > to) continue;
-        const o = (out[h] ||= { 1: 0, 2: 0, 3: 0, 4: 0 });
+        const o = ((out[h] ||= {})[x[1]] ||= { 1: 0, 2: 0, 3: 0, 4: 0 }); // per site, per GMT day
         o[x[2]] += Number(m[k]) || 0;
       }
     }
     return out;
   }
-  async function drawPops(box, R, sites, all, alive) {
-    if (!box || R.end < POPS_FROM) return;
-    const from = R.start < POPS_FROM ? POPS_FROM : R.start;
-    const card = (body) => { box.innerHTML = `<section class="card"><div class="card-head"><h2>Pop ads: opened vs counted by AdMaven</h2><span class="note">${esc(CL.fmtDate(from))}${from === R.end ? '' : ' – ' + esc(CL.fmtDate(R.end))} · GMT days</span></div>${body}</section>`; };
-    try {
-      OWN.init();
-      if (!(await OWN.authReady())) return;
-      const list = sites.filter((s) => s.zs.some((z) => z.t === 'pop' && all[z.id]));
-      const pops = await loadPops(list.map((s) => s.host), from, R.end);
-      if (!alive() || !box.isConnected) return;
-      const rows = list.map((s) => {
-        const p = pops[s.host] || { 1: 0, 2: 0, 3: 0, 4: 0 };
-        const am = s.zs.filter((z) => z.t === 'pop' && all[z.id]).reduce((n, z) => n + sum(all[z.id], from, R.end).imp, 0);
-        return { host: s.host, p1: p[1], p2: p[2], p3: p[3], p4: p[4], open: p[1] + p[2] + p[3] + p[4], am };
-      }).filter((r) => r.open || r.am);
-      if (!rows.length) { card('<p class="note">No Pop ads counted in these days yet.</p>'); return; }
-      const t = rows.reduce((a, r) => { for (const k of ['p1', 'p2', 'p3', 'p4', 'open', 'am']) a[k] += r[k]; return a; }, { p1: 0, p2: 0, p3: 0, p4: 0, open: 0, am: 0 });
-      const pct = (r) => (r.open ? `${Math.round((r.am / r.open) * 100)}%` : '–');
-      card(`<p><b>${num(t.open)}</b> opened on our sites · <b>${num(t.am)}</b> counted by AdMaven (${pct(t)}) · <b>${num(t.p1)}</b> were a visitor's first ad of the day</p><div class="tbl"></div>
-        <p class="note">If AdMaven's number stays close to "1st ad", it probably pays only for the first ad per visitor each day. "Opened" means the ad tab opened: a visitor may close it before it loads. Our count needs the tracker, so ad blockers can hide some. AdMaven's number can lag a few hours.${from === POPS_FROM ? ` Counting started partway through ${esc(CL.fmtDate(POPS_FROM))}, so that day is not complete.` : ''}</p>`);
-      table($('.tbl', box), [
-        { key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${CL.favicon(r.host)}<span>${esc(siteName(r.host))}</span></span>` },
-        { key: 'open', label: 'Opened', num: true, fmt: num },
-        { key: 'am', label: 'AdMaven counted', num: true, fmt: num },
-        { key: 'share', label: 'Counted', num: true, html: (r) => pct(r) },
-        { key: 'p1', label: '1st ad', num: true, fmt: num },
-        { key: 'p2', label: '2nd', num: true, fmt: num },
-        { key: 'p3', label: '3rd', num: true, fmt: num },
-        { key: 'p4', label: '4th +', num: true, fmt: num },
-      ], rows.map((r) => ({ ...r, share: r.open ? r.am / r.open : 0 })), { sort: 'open' });
-    } catch (e) { if (alive() && box.isConnected) card(`<p class="note">Couldn't load our Pop count: ${esc(e.message)}</p>`); }
+  // ---------- Our count vs AdMaven (#/admaven/compare) ----------
+  const P0 = () => ({ p1: 0, p2: 0, p3: 0, p4: 0, open: 0, am: 0, rev: 0 });
+  const padd = (a, b) => { for (const k in a) a[k] += b[k] || 0; return a; };
+  const share = (r) => (r.open ? `${Math.round((r.am / r.open) * 100)}%` : '–');
+  /** What the two counts say together. x = totals of full days only. min = ads needed before it says anything. */
+  function reading(x, min) {
+    if (x.open < min) return { k: 'wait', pill: 'Not enough yet', cls: '', title: 'Not enough data yet', text: `This needs at least ${min} opened ads on full days (now ${num(x.open)}). Check again in a day or two.` };
+    const ofAll = x.am / x.open, ofFirst = x.p1 ? x.am / x.p1 : 0;
+    if (ofAll > 1.15) return { k: 'more', pill: 'More than opened', cls: '', title: 'AdMaven counts more than the ad tabs we opened', text: 'Its number probably includes other ads of the same zone (on 3D Models the Pop zone also shows small cards), or visitors our tracker missed.' };
+    if (ofAll >= 0.8) return { k: 'all', pill: 'Counts most', cls: 'good', title: 'AdMaven counts most of the ads that open', text: 'The 2nd and 3rd ads seem to count too, so the current limit looks fine.' };
+    if (ofFirst < 0.6) return { k: 'low', pill: 'Counts too few', cls: 'bad', title: 'AdMaven counts far fewer ads than we open', text: `Even the first ad per visitor is not fully counted (${num(x.am)} counted, ${num(x.p1)} first ads). Copy the numbers and ask AdMaven why.` };
+    if (ofFirst <= 1.2) return { k: 'first', pill: 'About 1 per visitor', cls: 'warn', title: 'AdMaven seems to count only the first ad per visitor', text: `Its number (${num(x.am)}) is close to our first ads (${num(x.p1)}), so the 2nd and 3rd ads probably earn nothing. You could try a limit of 1 ad for a few days and compare the revenue.` };
+    return { k: 'part', pill: 'Counts some', cls: 'warn', title: 'AdMaven counts the first ad and some of the others', text: `${num(x.am)} counted: more than the first ads (${num(x.p1)}), fewer than all opened (${num(x.open)}).` };
+  }
+  async function viewCompare(R, alive) {
+    const TITLE = 'Our count vs AdMaven';
+    if (R.end < POPS_FROM) { paint(pageHead(EYEBROW, TITLE, esc(rangeText(R)), dashBtn) + `<div class="banner">${icon('info')}<div>We started counting opened ads on <b>${esc(CL.fmtDate(POPS_FROM))}</b>. Pick a later date.</div></div>`); return; }
+    const from = R.start < POPS_FROM ? POPS_FROM : R.start, to = R.end;
+    await ADSW.load().catch(() => null);
+    const zones = ZONES.filter((z) => z.t === 'pop' && (z.def || ADSW.zoneOn(z.host, z.id, z.def) || ADSW.override(z.host, z.id) !== null));
+    const hosts = [...new Set(zones.map((z) => z.host))];
+    for (const k of popDocs.keys()) if (k >= CL.iso(CL.addDays(CL.istToday(), -1))) popDocs.delete(k); // still growing: read again
+    const [pops, all] = await Promise.all([loadPops(hosts, from, to), daily(from, to, zones)]);
+    if (!alive()) return;
+    // a full day = after the day counting started and before today (GMT)
+    const gmtToday = new Date().toISOString().slice(0, 10), full = (d) => d > POPS_FROM && d < gmtToday;
+    const days = {}, tot = P0(), fullTot = P0();
+    let nFull = 0;
+    eachDay(from, to, (d) => { if (d <= gmtToday) { days[d] = P0(); if (full(d)) nFull++; } });
+    // totals use full days only, so both counts cover the same hours; with no full day yet, everything there is
+    const used = (d) => !nFull || full(d);
+    const errs = zones.filter((z) => all[z.id] && all[z.id].__err).map((z) => z.host);
+    const rows = hosts.map((h) => {
+      const r = { host: h, name: siteName(h), ...P0() }, f = P0(), byDay = {};
+      for (const d of Object.keys(days)) {
+        const p = (pops[h] || {})[d] || {}, x = P0();
+        x.p1 = p[1] || 0; x.p2 = p[2] || 0; x.p3 = p[3] || 0; x.p4 = p[4] || 0; x.open = x.p1 + x.p2 + x.p3 + x.p4;
+        for (const z of zones) if (z.host === h) { const a = (all[z.id] || {})[d]; if (a) { x.am += a.imp; x.rev += a.rev; } }
+        byDay[d] = x;
+        padd(days[d], x);
+        if (used(d)) { for (const k in x) r[k] += x[k]; padd(tot, x); }
+        if (full(d)) { padd(f, x); padd(fullTot, x); }
+      }
+      return { ...r, share: r.open ? r.am / r.open : -1, byDay, read: errs.includes(h) ? { pill: 'AdMaven didn\'t answer', cls: '', title: '' } : reading(f, 50) };
+    }).filter((r) => r.open || r.am);
+    const V = reading(fullTot, 100);
+    const max = Math.max(1, tot.open, tot.am);
+    const bar = (label, n, cls = '') => `<div class="cmp-b ${cls}"><span>${label}</span><i><u style="width:${n ? Math.max(1, (n / max) * 100) : 0}%"></u></i><b>${num(n)}</b></div>`;
+    const dayNote = (d) => (d === POPS_FROM ? 'counting started partway' : d === gmtToday ? 'today, not over yet' : '');
+    const L = (ADSW.get() || {}).lim;
+
+    paint(pageHead(EYEBROW, TITLE, `${esc(from === to ? CL.fmtDate(from) : `${CL.fmtDate(from)} – ${CL.fmtDate(to)}`)} · Pop ads on ${rows.length} sites${L ? ` · limit now: ${L.on ? `${L.n} ads, ${L.h}-hour break` : 'off'}` : ''}`,
+      `<div class="ph-actions"><button type="button" class="btn" id="cmpCopy">${icon('report')}Copy for AdMaven</button>${dashBtn}</div>`)
+      + (errs.length ? `<div class="banner warn">${icon('alert')}<div>AdMaven didn't answer for ${errs.map((h) => esc(siteName(h))).join(', ')}, so its count is too low here. Reload to try again.</div></div>` : '')
+      + `<section class="card cmp-top"><div class="cmp-v cmp-${V.k}"><h2>${V.title}</h2><p>${V.text}</p><p class="note">${nFull ? `Based on ${nFull} full ${nFull === 1 ? 'day' : 'days'}; days that are not complete are left out of the totals.` : 'No full day in this range yet, so these totals are only a first look.'} This is a strong hint, not proof: only AdMaven knows its rule.</p></div>
+        <div class="cmp-bars">${bar('1st ad per visitor', tot.p1)}${bar('2nd ad', tot.p2)}${bar('3rd ad', tot.p3)}${tot.p4 ? bar('4th and later', tot.p4) : ''}${bar('All opened by us', tot.open, 'sum')}${bar('Counted by AdMaven', tot.am, 'am')}</div></section>
+      <div class="stat-grid">
+        ${tile('Opened by us', num(tot.open), `${num(tot.p1)} first ads`)}
+        ${tile('Counted by AdMaven', num(tot.am), `${share(tot)} of opened`)}
+        ${tile('Not counted', num(Math.max(0, tot.open - tot.am)), 'opened, no impression')}
+        ${tile('Pop revenue', usd(tot.rev), tot.open ? `${usd((tot.rev / tot.open) * 1000)} per 1,000 opened` : '')}
+      </div>
+      <section class="card"><div class="card-head"><h2>By site</h2><span class="note">Click a site for its days</span></div><div class="tbl" id="cmpSites"></div></section>
+      <section class="card"><div class="card-head"><h2>By day</h2><span class="note">All sites together</span></div><div class="tbl" id="cmpDays"></div></section>
+      <p class="note">"1st ad" = the first ad a browser opened on that site that day. "Opened" = the ad tab opened; the visitor may close it before it loads. Our count needs the tracker, so an ad blocker can hide some. Days are GMT (5:30 AM to 5:30 AM IST), like AdMaven's, and its numbers can lag a few hours.</p>`);
+
+    const cols = [
+      { key: 'p1', label: '1st ad', num: true, fmt: num }, { key: 'p2', label: '2nd', num: true, fmt: num }, { key: 'p3', label: '3rd', num: true, fmt: num }, { key: 'p4', label: '4th +', num: true, fmt: num },
+      { key: 'open', label: 'Opened', num: true, html: (r) => `<b>${num(r.open)}</b>` }, { key: 'am', label: 'AdMaven', num: true, html: (r) => `<b>${num(r.am)}</b>` },
+      { key: 'share', label: 'Counted', num: true, html: (r) => share(r) }, { key: 'rev', label: 'Revenue', num: true, fmt: usd },
+    ];
+    const dayRows = (m) => Object.keys(m).sort().reverse().map((d) => ({ date: d, ...m[d], share: m[d].open ? m[d].am / m[d].open : -1 }));
+    table($('#cmpSites', app), [
+      { key: 'name', label: 'Site', html: (r) => `<span class="site-cell">${CL.favicon(r.host)}<span>${esc(r.name)}</span></span>` },
+      { key: 'read', label: 'Reading', html: (r) => `<span class="pill ${r.read.cls}" title="${esc(r.read.title)}">${esc(r.read.pill)}</span>` },
+      ...cols,
+    ], rows, { sort: 'open', rowKey: (r) => r.host, expand: (r) => `<table class="cmp-sub"><thead><tr><th>Day</th>${cols.map((c) => `<th class="num">${c.label}</th>`).join('')}</tr></thead><tbody>${dayRows(r.byDay).map((x) => `<tr><td>${esc(CL.fmtDate(x.date))}</td>${cols.map((c) => `<td class="num">${c.html ? c.html(x) : c.fmt(x[c.key])}</td>`).join('')}</tr>`).join('')}</tbody></table>` });
+    table($('#cmpDays', app), [{ key: 'date', label: 'Day', html: (r) => `${esc(CL.fmtDate(r.date))}${dayNote(r.date) ? ` <span class="note">${dayNote(r.date)}</span>` : ''}` }, ...cols], dayRows(days), { sort: 'date' });
+
+    $('#cmpCopy', app).onclick = async (e) => {
+      const b = e.currentTarget, id = (h) => zones.filter((z) => z.host === h).map((z) => z.id).join(', ');
+      const ds = Object.keys(days).filter(used).sort();
+      const text = [`Pop ads opened on our sites vs impressions in your report, ${ds[0]} to ${ds[ds.length - 1]} (GMT), account ${AM.account || ''}`,
+        '"First" = the first Pop a browser opened on that site that day.', '',
+        ...rows.slice().sort((x, y) => y.open - x.open).map((r) => `${r.host} (zone ${id(r.host)}): opened ${r.open}, first ${r.p1}, second ${r.p2}, third ${r.p3}${r.p4 ? `, later ${r.p4}` : ''}; your impressions ${r.am}`), '',
+        `Total: opened ${tot.open}, first ${tot.p1}; your impressions ${tot.am} (${share(tot)} of opened)`,
+        ...(nFull ? [] : ['Note: these days are not complete yet.'])].join('\n');
+      try { await navigator.clipboard.writeText(text); b.innerHTML = `${icon('check')}Copied`; } catch { toast('Couldn\'t copy. Allow clipboard access and try again.'); }
+    };
   }
 
   // ---------- AdMaven: every site, its zones, money and on/off switches ----------
@@ -508,7 +567,7 @@
       + (signed ? '' : `<div class="banner">${icon('key')}<div><b>Sign in to use the switches</b> (Analytics → Sign in). Only the owner can change them.</div></div>`)
       + (errs ? `<div class="banner warn">${icon('alert')}<div>AdMaven didn't answer for ${errs} ${errs === 1 ? 'zone' : 'zones'}: their numbers show as "couldn't load". Reload to try again.</div></div>` : '')
       + (empty ? `<div class="banner">${icon('info')}<div><b>No impressions in this range yet.</b> Ads count only on the live sites, not on localhost.</div></div>` : '')
-      + `<div id="amChart"></div>${sw ? limitCard(sites) : ''}<div id="amPops"></div>
+      + `<div id="amChart"></div>${sw ? limitCard(sites) : ''}
         <div class="amc-bar">
           <label class="pop-search amc-q">${icon('search')}<input type="search" id="amQ" placeholder="Search sites" aria-label="Search sites" value="${esc(OF.q)}" autocomplete="off"></label>
           <div class="chips" role="group" aria-label="Show">${chip('all', 'All', sites.length)}${chip('on', 'Ads on', nOn)}${chip('off', 'Ads off', sites.length - nOn)}</div>
@@ -536,8 +595,6 @@
         { k: 'cpm', label: 'CPM', value: c.imp ? usd(cpm(c.rev, c.imp)) : '–', fmt: usd, axis: usd },
       ],
     }));
-
-    drawPops($('#amPops', app), R, sites, all, alive);
 
     // ---- events (live until the next render of this page) ----
     const again = () => { if (alive()) viewOverview(R, alive).catch((e) => toast(e.message)); };
@@ -1082,13 +1139,21 @@
       return;
     }
     // any other tab (overview, and the old 'admaven' / 'adsterra' links) is the AdMaven page
-    const isOverview = tab !== 'daily' && tab !== 'countries';
+    const isOverview = tab !== 'daily' && tab !== 'countries' && tab !== 'compare';
     if (isOverview && !getKey()) return viewNoKey('AdMaven');
     const who = tab === 'daily' ? 'revenue' : 'AdMaven';
     loading(`Loading ${who}…`);
     try {
       if (tab === 'daily') await viewDaily(alive);
       else if (tab === 'countries') await viewCountries(R, alive);
+      else if (tab === 'compare') {
+        OWN.init();
+        const user = await OWN.authReady();
+        if (!alive()) return;
+        if (!user) return OWN.viewSignIn();
+        if (!getKey()) return viewNoKey('Our count vs AdMaven');
+        await viewCompare(R, alive);
+      }
       else await viewOverview(R, alive);
     } catch (e) {
       if (!alive()) return;
