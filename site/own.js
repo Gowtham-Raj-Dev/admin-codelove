@@ -201,7 +201,8 @@
     return card;
   }
   function clickItems(m, n = 10, withPage = true) {
-    return top(m, n, (k) => {
+    // "ad …" keys are the Pop counter (Ads → AdMaven), not clicks
+    return top(Object.fromEntries(Object.entries(m || {}).filter(([k]) => !k.startsWith('ad%20'))), n, (k) => {
       const s = dec(k), i = s.indexOf(' :: ');
       const page = i >= 0 ? s.slice(0, i) : '', label = i >= 0 ? s.slice(i + 4) : s;
       return { name: s, html: `${esc(label)}${withPage && page ? `<span class="note">on ${esc(page)}</span>` : ''}` };

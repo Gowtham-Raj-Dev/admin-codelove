@@ -13,6 +13,8 @@
  * 2. The Floater is moved to the bottom of the screen (AdMaven's default is the top right).
  * 3. Pop limit (CAPS below, per site): after n Pop tabs a visitor gets no more until h hours after the last one. It
  *    works without a reload, so nobody loses the work they have open. Kept in localStorage cl_am_cap, shared by tabs.
+ * 4. Pop counter: every Pop tab that opens is counted through t.js (window.clAd) as this browser's 1st, 2nd, 3rd …
+ *    of the GMT day, so the admin can put our count next to AdMaven's.
  * The Floater's own "X" is left exactly as AdMaven made it (the owner removed our close-button change, 2026-12-17). */
 (function () {
   'use strict';
@@ -64,24 +66,41 @@
     document.head.appendChild(s);
   }
 
-  /** Counts the Pop tabs of these zones and stops them at the limit. False = the limit is reached: don't load Pop. */
-  function capPops(ids, cap) {
+  /** Tells t.js that a Pop tab opened, and which one of the day (GMT, like AdMaven's days) it is for this browser. */
+  var dayMem = null;
+  function tally() {
+    try {
+      var d = new Date().toISOString().slice(0, 10), c = null;
+      try { c = JSON.parse(ls('cl_am_day') || 'null'); } catch (e) { /* use the copy in memory */ }
+      c = c || dayMem;
+      dayMem = { d: d, n: c && c.d === d && c.n > 0 ? c.n + 1 : 1 };
+      ls('cl_am_day', JSON.stringify(dayMem));
+      if (typeof window.clAd === 'function') window.clAd(d, dayMem.n);
+    } catch (e) { /* counting must never break the page */ }
+  }
+  /** Counts the Pop tabs of these zones. With a cap (CAPS) it also stops them at the limit.
+   *  False = the limit is already reached: don't load Pop. */
+  function watchPops(ids, cap) {
     var KEY = 'cl_am_cap', mem = null, heard = [], stopped = false;
     var count = function () {
       var c = mem;
       try { c = JSON.parse(ls(KEY) || 'null') || mem; } catch (e) { /* use the copy in memory */ }
       return c && c.n > 0 && c.at <= Date.now() && Date.now() - c.at < cap.h * 3600e3 ? c.n : 0;
     };
-    if (count() >= cap.n) return false;
+    if (cap && count() >= cap.n) return false;
     var isAd = function (name) {
       return ids.some(function (id) { return String(name || '').indexOf('zigi_tag_id_' + id + '_') === 0; }); // AdMaven's tab names
     };
+    // called by the Pop script itself? (its popunder method gives the tab another name, so the name isn't enough)
+    var byPop = function () {
+      var st = String(new Error().stack || '');
+      return ids.some(function (id) { return st.indexOf('lzcod=' + id) > -1 || st.indexOf('wbbcd=' + id) > -1; });
+    };
     // AdMaven's click listeners sit on document: remember them, so they can be taken off again
     var add = document.addEventListener;
-    document.addEventListener = function (type, fn, opt) {
+    if (cap) document.addEventListener = function (type, fn, opt) {
       if (/^(click|mouse|touch|pointer)/.test(type)) {
-        var st = String(new Error().stack || '');
-        if (ids.some(function (id) { return st.indexOf('lzcod=' + id) > -1 || st.indexOf('wbbcd=' + id) > -1; })) {
+        if (byPop()) {
           if (stopped) return;
           heard.push([type, fn, opt]);
         }
@@ -94,10 +113,11 @@
     };
     var open = window.open;
     window.open = function (url, name) {
-      if (!isAd(name)) return open.apply(window, arguments);
-      if (stopped || count() >= cap.n) { stop(); return null; }
+      if (!isAd(name) && !byPop()) return open.apply(window, arguments);
+      if (cap && (stopped || count() >= cap.n)) { stop(); return null; }
       var w = open.apply(window, arguments);
-      if (w) { // a tab the browser blocked is not counted
+      if (w) tally(); // a tab the browser blocked is not counted
+      if (w && cap) {
         mem = { n: count() + 1, at: Date.now() };
         ls(KEY, JSON.stringify(mem));
         if (mem.n >= cap.n) setTimeout(stop, 0);
@@ -105,7 +125,7 @@
       return w;
     };
     // the limit was reached in another tab
-    window.addEventListener('storage', function (e) { if (e.key === KEY && count() >= cap.n) stop(); });
+    if (cap) window.addEventListener('storage', function (e) { if (e.key === KEY && count() >= cap.n) stop(); });
     return true;
   }
 
@@ -116,7 +136,7 @@
       return sc.z && (sc.z[z[1]] === 1 || sc.z[z[1]] === 0 || typeof sc.z[z[1]] === 'boolean') ? !!sc.z[z[1]] : !!z[2];
     });
     var pops = on.filter(function (z) { return z[0] === 'pop'; }).map(function (z) { return z[1]; });
-    if (CAPS[host] && pops.length && !capPops(pops, CAPS[host])) on = on.filter(function (z) { return z[0] !== 'pop'; });
+    if (pops.length && !watchPops(pops, CAPS[host] || null)) on = on.filter(function (z) { return z[0] !== 'pop'; });
     window.CL_AM.active = on.map(function (z) { return z[1]; });
     if (!on.length) return;
     var c = document.createElement('style');

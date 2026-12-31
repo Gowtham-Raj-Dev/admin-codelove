@@ -284,6 +284,14 @@
     else flushSoon();
   }, { capture: true, passive: true });
 
+  // AdMaven Pop tabs (am.js calls this): clk "ad {GMT day} :: Pop 1|2|3|4+" = this browser's nth Pop of that day.
+  // The admin's Ads → AdMaven page compares them with AdMaven's own count. Not a click: t.c is left alone.
+  window.clAd = function (d, n) {
+    if (!/^\d{4}-\d\d-\d\d$/.test(d) || !(n > 0)) return;
+    inc(['clk', key('ad ' + d + ' :: Pop ' + (n > 3 ? '4+' : Math.floor(n)))]);
+    flushSoon();
+  };
+
   // ---- signed-in people ----
   // Firebase Auth keeps the signed-in user in the page's own storage (IndexedDB "firebaseLocalStorageDb", or
   // localStorage with local persistence). The tracker runs on the same origin, so it can read it without any

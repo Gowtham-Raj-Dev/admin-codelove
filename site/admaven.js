@@ -315,6 +315,66 @@
       + `<div class="banner warn">${icon('key')}<div><b>No API key yet.</b> In AdMaven open Settings → <b>API Key</b>, copy it and paste it on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>. Saved once, it works on every device you sign in on.</div></div>`, false);
   }
 
+  // ---------- Pops opened (our own count) vs counted by AdMaven ----------
+  // am.js + t.js write clk "ad {GMT day} :: Pop 1|2|3|4+" into d/{IST day}_{host}. A GMT day runs 05:30–05:30 IST, so
+  // it is spread over two IST docs. Counting started partway through POPS_FROM: that day is not complete.
+  const POPS_FROM = '2026-12-31';
+  const popDocs = new Map();
+  async function loadPops(hosts, from, to) {
+    const want = [];
+    const a = from < POPS_FROM ? POPS_FROM : from, today = CL.iso(CL.istToday());
+    if (to < a) return {};
+    const b = CL.iso(CL.addDays(CL.parseIso(to), 1));
+    eachDay(a, b > today ? today : b, (d) => hosts.forEach((h) => want.push([d, h])));
+    await pool(want, 12, async ([d, h]) => {
+      const id = `${d}_${h.replace(/\./g, '_')}`;
+      if (!popDocs.has(id)) { const s = await OWN.db().collection('d').doc(id).get(); popDocs.set(id, s.exists ? s.data().clk || {} : {}); }
+    });
+    const out = {};
+    for (const [d, h] of want) {
+      const m = popDocs.get(`${d}_${h.replace(/\./g, '_')}`);
+      for (const k in m) {
+        const x = /^ad%20(\d{4}-\d\d-\d\d)%20%3A%3A%20Pop%20(1|2|3|4)/.exec(k);
+        if (!x || x[1] < a || x[1] > to) continue;
+        const o = (out[h] ||= { 1: 0, 2: 0, 3: 0, 4: 0 });
+        o[x[2]] += Number(m[k]) || 0;
+      }
+    }
+    return out;
+  }
+  async function drawPops(box, R, sites, all, alive) {
+    if (!box || R.end < POPS_FROM) return;
+    const from = R.start < POPS_FROM ? POPS_FROM : R.start;
+    const card = (body) => { box.innerHTML = `<section class="card"><div class="card-head"><h2>Pop ads: opened vs counted by AdMaven</h2><span class="note">${esc(CL.fmtDate(from))}${from === R.end ? '' : ' – ' + esc(CL.fmtDate(R.end))} · GMT days</span></div>${body}</section>`; };
+    try {
+      OWN.init();
+      if (!(await OWN.authReady())) return;
+      const list = sites.filter((s) => s.zs.some((z) => z.t === 'pop' && all[z.id]));
+      const pops = await loadPops(list.map((s) => s.host), from, R.end);
+      if (!alive() || !box.isConnected) return;
+      const rows = list.map((s) => {
+        const p = pops[s.host] || { 1: 0, 2: 0, 3: 0, 4: 0 };
+        const am = s.zs.filter((z) => z.t === 'pop' && all[z.id]).reduce((n, z) => n + sum(all[z.id], from, R.end).imp, 0);
+        return { host: s.host, p1: p[1], p2: p[2], p3: p[3], p4: p[4], open: p[1] + p[2] + p[3] + p[4], am };
+      }).filter((r) => r.open || r.am);
+      if (!rows.length) { card('<p class="note">No Pop ads counted in these days yet.</p>'); return; }
+      const t = rows.reduce((a, r) => { for (const k of ['p1', 'p2', 'p3', 'p4', 'open', 'am']) a[k] += r[k]; return a; }, { p1: 0, p2: 0, p3: 0, p4: 0, open: 0, am: 0 });
+      const pct = (r) => (r.open ? `${Math.round((r.am / r.open) * 100)}%` : '–');
+      card(`<p><b>${num(t.open)}</b> opened on our sites · <b>${num(t.am)}</b> counted by AdMaven (${pct(t)}) · <b>${num(t.p1)}</b> were a visitor's first ad of the day</p><div class="tbl"></div>
+        <p class="note">If AdMaven's number stays close to "1st ad", it probably pays only for the first ad per visitor each day. "Opened" means the ad tab opened: a visitor may close it before it loads. Our count needs the tracker, so ad blockers can hide some. AdMaven's number can lag a few hours.${from === POPS_FROM ? ` Counting started partway through ${esc(CL.fmtDate(POPS_FROM))}, so that day is not complete.` : ''}</p>`);
+      table($('.tbl', box), [
+        { key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${CL.favicon(r.host)}<span>${esc(siteName(r.host))}</span></span>` },
+        { key: 'open', label: 'Opened', num: true, fmt: num },
+        { key: 'am', label: 'AdMaven counted', num: true, fmt: num },
+        { key: 'share', label: 'Counted', num: true, html: (r) => pct(r) },
+        { key: 'p1', label: '1st ad', num: true, fmt: num },
+        { key: 'p2', label: '2nd', num: true, fmt: num },
+        { key: 'p3', label: '3rd', num: true, fmt: num },
+        { key: 'p4', label: '4th +', num: true, fmt: num },
+      ], rows.map((r) => ({ ...r, share: r.open ? r.am / r.open : 0 })), { sort: 'open' });
+    } catch (e) { if (alive() && box.isConnected) card(`<p class="note">Couldn't load our Pop count: ${esc(e.message)}</p>`); }
+  }
+
   // ---------- AdMaven: every site, its zones, money and on/off switches ----------
   const OKEY = 'cl_am_ov_f';
   let OF = (() => { try { const f = JSON.parse(CL.store.get(OKEY) || '{}') || {}; return { q: typeof f.q === 'string' ? f.q : '', st: ['on', 'off'].includes(f.st) ? f.st : 'all' }; } catch { return { q: '', st: 'all' }; } })();
@@ -391,7 +451,7 @@
       + (signed ? '' : `<div class="banner">${icon('key')}<div><b>Sign in to use the switches</b> (Analytics → Sign in). Only the owner can change them.</div></div>`)
       + (errs ? `<div class="banner warn">${icon('alert')}<div>AdMaven didn't answer for ${errs} ${errs === 1 ? 'zone' : 'zones'}: their numbers show as "couldn't load". Reload to try again.</div></div>` : '')
       + (empty ? `<div class="banner">${icon('info')}<div><b>No impressions in this range yet.</b> Ads count only on the live sites, not on localhost.</div></div>` : '')
-      + `<div id="amChart"></div>
+      + `<div id="amChart"></div><div id="amPops"></div>
         <div class="amc-bar">
           <label class="pop-search amc-q">${icon('search')}<input type="search" id="amQ" placeholder="Search sites" aria-label="Search sites" value="${esc(OF.q)}" autocomplete="off"></label>
           <div class="chips" role="group" aria-label="Show">${chip('all', 'All', sites.length)}${chip('on', 'Ads on', nOn)}${chip('off', 'Ads off', sites.length - nOn)}</div>
@@ -419,6 +479,8 @@
         { k: 'cpm', label: 'CPM', value: c.imp ? usd(cpm(c.rev, c.imp)) : '–', fmt: usd, axis: usd },
       ],
     }));
+
+    drawPops($('#amPops', app), R, sites, all, alive);
 
     // ---- events (live until the next render of this page) ----
     const again = () => { if (alive()) viewOverview(R, alive).catch((e) => toast(e.message)); };
@@ -960,5 +1022,5 @@
   }
 
   ADKEYS.pull(); // so the sidebar's connection dot is right on a new device
-  window.ADMAVEN = { route, clear: () => { cache.clear(); try { sessionStorage.removeItem(SKEY); } catch { /* ignore */ } }, hasKey: () => !!getKey() };
+  window.ADMAVEN = { route, clear: () => { cache.clear(); popDocs.clear(); try { sessionStorage.removeItem(SKEY); } catch { /* ignore */ } }, hasKey: () => !!getKey() };
 })();
