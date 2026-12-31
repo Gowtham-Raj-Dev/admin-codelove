@@ -155,33 +155,39 @@
     // one below the CodeLove floater, so its open drawer covers this tab
     el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483599;overflow:hidden;overflow:clip;';
     var root = el.attachShadow({ mode: 'open' });
-    var hrs = cap.h + (cap.h === 1 ? ' hour' : ' hours');
-    var bars = '';
-    for (var i = 0; i < cap.n; i++) bars += '<i></i>';
+
+    var RING = 2 * Math.PI * 88; // length of the ring around the timer
+    var row = function (path, title, text) {
+      return '<li><svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + path + '</svg><div><h3>' + title + '</h3><p>' + text + '</p></div></li>';
+    };
     root.innerHTML = '<style>:host{all:initial}'
       + '*{box-sizing:border-box;margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}'
       + '.w{--dw:min(360px,calc(100% - 40px))}button{font:inherit;color:inherit;cursor:pointer;border:0}svg{display:block;width:100%;height:100%}'
       + ':focus-visible{outline:2px solid #3b82f6;outline-offset:2px}'
       + '.fab{position:absolute;bottom:calc(8px + env(safe-area-inset-bottom));left:0;width:28px;padding:9px 0 7px;border-radius:0 10px 10px 0;background:#0c0d12;color:#fff;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:3;pointer-events:auto;box-shadow:4px 6px 18px -8px rgba(0,0,0,.45);transition:left .32s cubic-bezier(.2,.8,.2,1),background .18s}'
       + '.fab:hover{background:#1b1e27}.fab:focus-visible{outline-offset:-3px}.nm{writing-mode:vertical-rl;transform:rotate(180deg);font-size:11.5px;font-weight:600;letter-spacing:.02em;line-height:1;white-space:nowrap}'
-      + '.tm{color:#93c5fd;font-variant-numeric:tabular-nums}.rest .tm{color:#6ee7b7}.ar{width:13px;height:13px;color:#93c5fd;transition:transform .3s}.open .ar{transform:rotate(180deg)}.open .fab{left:var(--dw)}'
+      + '.tm{color:#93c5fd;font-variant-numeric:tabular-nums}.ar{width:13px;height:13px;color:#93c5fd;transition:transform .3s}.open .ar{transform:rotate(180deg)}.open .fab{left:var(--dw)}'
       + '.scrim{position:absolute;inset:0;z-index:1;background:rgba(15,23,42,.32);opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s linear .25s}.open .scrim{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .25s,visibility 0s}'
-      + '.box{position:absolute;top:0;bottom:0;left:calc(var(--dw) * -1);width:var(--dw);overflow-y:auto;overscroll-behavior:contain;background:#fff;color:#0f172a;padding:18px 20px calc(20px + env(safe-area-inset-bottom));box-shadow:18px 0 50px -20px rgba(0,0,0,.4);z-index:2;visibility:hidden;transition:left .32s cubic-bezier(.2,.8,.2,1),visibility 0s linear .32s}'
+      + '.box{position:absolute;top:0;bottom:0;left:calc(var(--dw) * -1);width:var(--dw);overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;background:#fff;color:#0f172a;padding-bottom:env(safe-area-inset-bottom);box-shadow:18px 0 50px -20px rgba(0,0,0,.4);z-index:2;visibility:hidden;transition:left .32s cubic-bezier(.2,.8,.2,1),visibility 0s linear .32s}'
       + '.open .box{left:0;visibility:visible;pointer-events:auto;transition:left .32s cubic-bezier(.2,.8,.2,1),visibility 0s}'
-      + '.hd{display:flex;align-items:center;justify-content:space-between;gap:12px}h2{font-size:18px;font-weight:700;letter-spacing:-.015em}'
-      + '.x{width:34px;height:34px;padding:9px;border-radius:11px;background:#eef1f5;color:#64748b}.x:hover{color:#0f172a}'
-      + '.st{margin:16px 0 20px;padding:16px;border-radius:16px;background:#f4f5f7}.st span{display:block;font-size:13px;color:#64748b}.st b{display:block;margin-top:4px;font-size:28px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}'
-      + '.bars{display:flex;gap:6px;margin-top:12px}.bars i{flex:1;height:6px;border-radius:3px;background:#d8dde5}.bars i.on{background:#0f172a}.rest .bars i.on{background:#059669}'
-      + 'p{font-size:14px;line-height:1.55;color:#475569;margin-top:10px}a{color:#1d4ed8}'
+      + '.top{background:#0f172a;color:#fff;padding:18px 20px 28px}.hd{display:flex;align-items:center;justify-content:space-between;gap:12px}h2{font-size:18px;font-weight:700;letter-spacing:-.015em}'
+      + '.x{width:36px;height:36px;padding:10px;border-radius:12px;background:rgba(255,255,255,.1);color:#cbd5e1}.x:hover{background:rgba(255,255,255,.18);color:#fff}'
+      + '.dial{position:relative;width:200px;height:200px;margin:18px auto 0}.dial svg{transform:rotate(-90deg)}.dial circle{fill:none;stroke-width:8;stroke:rgba(255,255,255,.12)}.dial .p{stroke:#93c5fd;stroke-linecap:round;transition:stroke-dashoffset .6s}'
+      + '.in{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}.v{font-size:36px;font-weight:700;letter-spacing:-.03em;line-height:1.1;font-variant-numeric:tabular-nums}.l{margin-top:4px;font-size:13px;color:#cbd5e1}'
+      + '.when{margin-top:18px;text-align:center;font-size:14px;line-height:1.5;color:#e2e8f0}'
+      + 'ul{list-style:none;padding:8px 20px 0}li{display:flex;gap:14px;padding:16px 0;border-bottom:1px solid #e8ebf0}li:last-child{border:0}li svg{flex:none;width:22px;height:22px;margin-top:1px;color:#1d4ed8}'
+      + 'h3{font-size:14.5px;font-weight:650;letter-spacing:-.01em}li p{margin-top:3px;font-size:13.5px;line-height:1.5;color:#526077}'
+      + '.ft{margin-top:auto;padding:14px 20px 18px;font-size:13px}a{color:#1d4ed8;font-weight:600;text-underline-offset:3px}'
+      + '@media (max-height:640px){.dial{width:160px;height:160px;margin-top:8px}.v{font-size:30px}}'
       + '@media (prefers-reduced-motion:reduce){*{transition:none!important}}</style>'
       + '<div class="w"><button type="button" class="fab" aria-haspopup="dialog" aria-expanded="false" aria-label="Ads policy" title="Ads policy"><span class="nm tm"></span><span class="nm">Ads policy</span><i class="ar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i></button>'
-      + '<div class="scrim"></div><section class="box" role="dialog" aria-label="Ads policy"><div class="hd"><h2>Ads policy</h2><button type="button" class="x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>'
-      + '<div class="st"><span class="l"></span><b class="v"></b><div class="bars">' + bars + '</div></div>'
-      + '<p>' + name + ' is free to use, and ads help pay for it.</p>'
-      + '<p>A click on the page can open an ad in a new tab. You can close that tab and carry on; your work here stays open.</p>'
-      + '<p>After ' + cap.n + ' ads, no more ad tabs open for ' + hrs + '. When the time is up, ads can start again the next time you open or refresh the page.</p>'
-      + '<p>The count and the timer are kept only in this browser.</p>'
-      + '<p><a href="/privacy/">Privacy policy</a></p></section></div>';
+      + '<div class="scrim"></div><section class="box" role="dialog" aria-label="Ads policy"><div class="top"><div class="hd"><h2>Ads policy</h2><button type="button" class="x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>'
+      + '<div class="dial"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88"/><circle class="p" cx="100" cy="100" r="88" stroke-dasharray="' + RING + '"/></svg><div class="in"><b class="v"></b><span class="l"></span></div></div><p class="when"></p></div>'
+      + '<ul>' + row('<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z"/>', 'Ads keep ' + name + ' free', 'A click on the page can open an ad in a new tab.')
+      + row('<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>', cap.n + ' ads, then a ' + cap.h + '-hour break', 'After the break, ads can start again when you open or refresh the page.')
+      + row('<rect x="3.500" y="5" width="17" height="14" rx="2.500"/><path d="M3.500 9.500h17"/>', 'Your work stays open', 'Close the ad tab and carry on where you were.')
+      + row('<rect x="5" y="10.500" width="14" height="9.500" rx="2.500"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>', 'Counted in this browser only', 'Another browser or device has its own count.') + '</ul>'
+      + '<div class="ft"><a href="/privacy/">Privacy policy</a></div></section></div>';
     var q = function (s) { return root.querySelector(s); };
     var w = q('.w'), fab = q('.fab'), box = q('.box'), isOpen = false, last = '';
     box.inert = true;
@@ -193,10 +199,12 @@
       if (text === last) return;
       last = text;
       w.classList.toggle('rest', rest);
-      q('.l').textContent = rest ? 'No ad tabs for' : 'Ads opened in this browser';
+      q('.l').textContent = rest ? 'left with no ad tabs' : 'ads opened';
+      q('.p').style.strokeDashoffset = RING * (1 - (rest ? left / (cap.h * 3600) : c.n / cap.n));
+      q('.p').style.opacity = rest || c.n ? 1 : 0;
+      q('.when').textContent = rest ? 'Break ends at ' + new Date(c.at + cap.h * 3600e3).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : c.n === cap.n - 1 ? 'One more, then a ' + cap.h + '-hour break' : 'After ' + cap.n + ' ads you get a ' + cap.h + '-hour break';
       q('.v').textContent = text;
       q('.tm').textContent = rest ? text : c.n + '/' + cap.n;
-      root.querySelectorAll('.bars i').forEach(function (b, k) { b.className = k < c.n ? 'on' : ''; });
     };
     var setOpen = function (v) {
       if (v === isOpen) return;
