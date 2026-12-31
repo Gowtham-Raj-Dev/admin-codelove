@@ -11,6 +11,8 @@
  *    off = no AdMaven at all on that site; z = per-zone override of the site's default. Read once per 5 minutes
  *    per browser (localStorage cl_am_cfg); a slow or failed read uses the last copy, else the site's defaults.
  * 2. The Floater is moved to the bottom of the screen (AdMaven's default is the top right).
+ * 3. Pop limit (CAPS below, per site): after n Pop tabs a visitor gets no more until h hours after the last one. It
+ *    works without a reload, so nobody loses the work they have open. Kept in localStorage cl_am_cap, shared by tabs.
  * The Floater's own "X" is left exactly as AdMaven made it (the owner removed our close-button change, 2026-12-17). */
 (function () {
   'use strict';
@@ -21,6 +23,8 @@
   var DOC = 'https://firestore.googleapis.com/v1/projects/codelove-analytics/databases/(default)/documents/mt/admaven_switch?key=AIzaSyDxvgBOnJBPpUNgoYk_8Dpk85ahxMrqv5I';
   var CK = 'cl_am_cfg', TTL = 5 * 60e3, WAIT = 2500;
   var CSS = 'html>iframe[style*="position: fixed"][style*="Top;"]{translate:0 calc(100vh - 100% - 30px);translate:0 calc(100dvh - 100% - 30px)}';
+  // Pop limit per site: n ad tabs, then a break of h hours. A site that is not listed has no limit.
+  var CAPS = { 'videocut.codelove.in': { n: 3, h: 5 } };
   var host = location.hostname.replace(/^www\./, '').toLowerCase();
   var siteFallback = typeof site.fallback === 'function' ? site.fallback : null;
   var fallback = function () { try { if (siteFallback) siteFallback(); } catch (e) { /* nothing more to do */ } };
@@ -60,12 +64,59 @@
     document.head.appendChild(s);
   }
 
+  /** Counts the Pop tabs of these zones and stops them at the limit. False = the limit is reached: don't load Pop. */
+  function capPops(ids, cap) {
+    var KEY = 'cl_am_cap', mem = null, heard = [], stopped = false;
+    var count = function () {
+      var c = mem;
+      try { c = JSON.parse(ls(KEY) || 'null') || mem; } catch (e) { /* use the copy in memory */ }
+      return c && c.n > 0 && c.at <= Date.now() && Date.now() - c.at < cap.h * 3600e3 ? c.n : 0;
+    };
+    if (count() >= cap.n) return false;
+    var isAd = function (name) {
+      return ids.some(function (id) { return String(name || '').indexOf('zigi_tag_id_' + id + '_') === 0; }); // AdMaven's tab names
+    };
+    // AdMaven's click listeners sit on document: remember them, so they can be taken off again
+    var add = document.addEventListener;
+    document.addEventListener = function (type, fn, opt) {
+      if (/^(click|mouse|touch|pointer)/.test(type)) {
+        var st = String(new Error().stack || '');
+        if (ids.some(function (id) { return st.indexOf('lzcod=' + id) > -1 || st.indexOf('wbbcd=' + id) > -1; })) {
+          if (stopped) return;
+          heard.push([type, fn, opt]);
+        }
+      }
+      return add.apply(document, arguments);
+    };
+    var stop = function () {
+      stopped = true;
+      heard.splice(0).forEach(function (l) { document.removeEventListener(l[0], l[1], l[2]); });
+    };
+    var open = window.open;
+    window.open = function (url, name) {
+      if (!isAd(name)) return open.apply(window, arguments);
+      if (stopped || count() >= cap.n) { stop(); return null; }
+      var w = open.apply(window, arguments);
+      if (w) { // a tab the browser blocked is not counted
+        mem = { n: count() + 1, at: Date.now() };
+        ls(KEY, JSON.stringify(mem));
+        if (mem.n >= cap.n) setTimeout(stop, 0);
+      }
+      return w;
+    };
+    // the limit was reached in another tab
+    window.addEventListener('storage', function (e) { if (e.key === KEY && count() >= cap.n) stop(); });
+    return true;
+  }
+
   function start(v) {
     var sc = (v && v.s && v.s[host]) || {};
     var on = site.zones.filter(function (z) {
       if (sc.off) return false;
       return sc.z && (sc.z[z[1]] === 1 || sc.z[z[1]] === 0 || typeof sc.z[z[1]] === 'boolean') ? !!sc.z[z[1]] : !!z[2];
     });
+    var pops = on.filter(function (z) { return z[0] === 'pop'; }).map(function (z) { return z[1]; });
+    if (CAPS[host] && pops.length && !capPops(pops, CAPS[host])) on = on.filter(function (z) { return z[0] !== 'pop'; });
     window.CL_AM.active = on.map(function (z) { return z[1]; });
     if (!on.length) return;
     var c = document.createElement('style');
