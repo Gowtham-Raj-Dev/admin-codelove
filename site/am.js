@@ -15,6 +15,8 @@
  *    works without a reload, so nobody loses the work they have open. Kept in localStorage cl_am_cap, shared by tabs.
  * 4. Pop counter: every Pop tab that opens is counted through t.js (window.clAd) as this browser's 1st, 2nd, 3rd …
  *    of the GMT day, so the admin can put our count next to AdMaven's.
+ * 5. "Ads policy" tab, fixed at the bottom of the left edge (POLICY below): it shows this browser's ad
+ *    count or the running break timer, and opens a drawer that explains the limit. Clicks on it never open an ad.
  * The Floater's own "X" is left exactly as AdMaven made it (the owner removed our close-button change, 2026-12-17). */
 (function () {
   'use strict';
@@ -26,7 +28,9 @@
   var CK = 'cl_am_cfg', TTL = 5 * 60e3, WAIT = 2500;
   var CSS = 'html>iframe[style*="position: fixed"][style*="Top;"]{translate:0 calc(100vh - 100% - 30px);translate:0 calc(100dvh - 100% - 30px)}';
   // Pop limit on every site: n ad tabs, then a break of h hours. CAPS = other rules per site (null = no limit).
-  var CAP = { n: 3, h: 5 }, CAPS = { 'models.codelove.in': null };
+  var CAP = { n: 3, h: 2 }, CAPS = { 'models.codelove.in': null };
+  // Sites with the "Ads policy" tab: host -> the site's name in its text.
+  var POLICY = { 'videocut.codelove.in': 'VideoCut' };
   var host = location.hostname.replace(/^www\./, '').toLowerCase();
   var siteFallback = typeof site.fallback === 'function' ? site.fallback : null;
   var fallback = function () { try { if (siteFallback) siteFallback(); } catch (e) { /* nothing more to do */ } };
@@ -78,15 +82,18 @@
       if (typeof window.clAd === 'function') window.clAd(d, dayMem.n);
     } catch (e) { /* counting must never break the page */ }
   }
+  /** This browser's Pop count now: { n, at: time of the last one }. n goes back to 0 when the break is over. */
+  var CAP_KEY = 'cl_am_cap', capMem = null;
+  function capNow(cap) {
+    var c = capMem;
+    try { c = JSON.parse(ls(CAP_KEY) || 'null') || capMem; } catch (e) { /* use the copy in memory */ }
+    return c && c.n > 0 && c.at <= Date.now() && Date.now() - c.at < cap.h * 3600e3 ? c : { n: 0, at: 0 };
+  }
   /** Counts the Pop tabs of these zones. With a cap (CAPS) it also stops them at the limit.
    *  False = the limit is already reached: don't load Pop. */
   function watchPops(ids, cap) {
-    var KEY = 'cl_am_cap', mem = null, heard = [], stopped = false;
-    var count = function () {
-      var c = mem;
-      try { c = JSON.parse(ls(KEY) || 'null') || mem; } catch (e) { /* use the copy in memory */ }
-      return c && c.n > 0 && c.at <= Date.now() && Date.now() - c.at < cap.h * 3600e3 ? c.n : 0;
-    };
+    var heard = [], stopped = false;
+    var count = function () { return capNow(cap).n; };
     if (cap && count() >= cap.n) return false;
     var isAd = function (name) {
       return ids.some(function (id) { return String(name || '').indexOf('zigi_tag_id_' + id + '_') === 0; }); // AdMaven's tab names
@@ -97,19 +104,31 @@
       return ids.some(function (id) { return st.indexOf('lzcod=' + id) > -1 || st.indexOf('wbbcd=' + id) > -1; });
     };
     // AdMaven's click listeners sit on document: remember them, so they can be taken off again
-    var add = document.addEventListener;
-    if (cap) document.addEventListener = function (type, fn, opt) {
-      if (/^(click|mouse|touch|pointer)/.test(type)) {
-        if (byPop()) {
-          if (stopped) return;
-          heard.push([type, fn, opt]);
-        }
-      }
-      return add.apply(document, arguments);
-    };
+    // They get a wrapper that skips clicks on our own "Ads policy" tab.
+    var add = document.addEventListener, remove = document.removeEventListener;
+    if (cap) {
+      document.addEventListener = function (type, fn, opt) {
+        if (!fn || !/^(click|mouse|touch|pointer)/.test(type) || !byPop()) return add.apply(document, arguments);
+        if (stopped) return;
+        var skip = function (e) {
+          if (e.target && e.target.hasAttribute && e.target.hasAttribute('data-cl-ads')) return;
+          return typeof fn === 'function' ? fn.call(this, e) : fn.handleEvent(e);
+        };
+        heard.push([type, skip, opt, fn]);
+        return add.call(document, type, skip, opt);
+      };
+      document.removeEventListener = function (type, fn, opt) {
+        heard = heard.filter(function (l) {
+          if (l[0] !== type || l[3] !== fn) return true;
+          remove.call(document, type, l[1], opt);
+          return false;
+        });
+        return remove.apply(document, arguments);
+      };
+    }
     var stop = function () {
       stopped = true;
-      heard.splice(0).forEach(function (l) { document.removeEventListener(l[0], l[1], l[2]); });
+      heard.splice(0).forEach(function (l) { remove.call(document, l[0], l[1], l[2]); });
     };
     var open = window.open;
     window.open = function (url, name) {
@@ -118,15 +137,85 @@
       var w = open.apply(window, arguments);
       if (w) tally(); // a tab the browser blocked is not counted
       if (w && cap) {
-        mem = { n: count() + 1, at: Date.now() };
-        ls(KEY, JSON.stringify(mem));
-        if (mem.n >= cap.n) setTimeout(stop, 0);
+        capMem = { n: count() + 1, at: Date.now() };
+        ls(CAP_KEY, JSON.stringify(capMem));
+        if (capMem.n >= cap.n) setTimeout(stop, 0);
       }
       return w;
     };
     // the limit was reached in another tab
-    if (cap) window.addEventListener('storage', function (e) { if (e.key === KEY && count() >= cap.n) stop(); });
+    if (cap) window.addEventListener('storage', function (e) { if (e.key === CAP_KEY && count() >= cap.n) stop(); });
     return true;
+  }
+
+  /** "Ads policy": a slim tab fixed at the bottom left (it can't be dragged) with the ad count or break timer on it, and a drawer. */
+  function policyTab(name, cap) {
+    var el = document.createElement('div');
+    el.setAttribute('data-cl-ads', '');
+    // one below the CodeLove floater, so its open drawer covers this tab
+    el.style.cssText = 'position:fixed;inset:0;pointer-events:none;z-index:2147483599;overflow:hidden;overflow:clip;';
+    var root = el.attachShadow({ mode: 'open' });
+    var hrs = cap.h + (cap.h === 1 ? ' hour' : ' hours');
+    var bars = '';
+    for (var i = 0; i < cap.n; i++) bars += '<i></i>';
+    root.innerHTML = '<style>:host{all:initial}'
+      + '*{box-sizing:border-box;margin:0;font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-tap-highlight-color:transparent}'
+      + '.w{--dw:min(360px,calc(100% - 40px))}button{font:inherit;color:inherit;cursor:pointer;border:0}svg{display:block;width:100%;height:100%}'
+      + ':focus-visible{outline:2px solid #3b82f6;outline-offset:2px}'
+      + '.fab{position:absolute;bottom:calc(8px + env(safe-area-inset-bottom));left:0;width:28px;padding:9px 0 7px;border-radius:0 10px 10px 0;background:#0c0d12;color:#fff;display:flex;flex-direction:column;align-items:center;gap:6px;z-index:3;pointer-events:auto;box-shadow:4px 6px 18px -8px rgba(0,0,0,.45);transition:left .32s cubic-bezier(.2,.8,.2,1),background .18s}'
+      + '.fab:hover{background:#1b1e27}.fab:focus-visible{outline-offset:-3px}.nm{writing-mode:vertical-rl;transform:rotate(180deg);font-size:11.5px;font-weight:600;letter-spacing:.02em;line-height:1;white-space:nowrap}'
+      + '.tm{color:#93c5fd;font-variant-numeric:tabular-nums}.rest .tm{color:#6ee7b7}.ar{width:13px;height:13px;color:#93c5fd;transition:transform .3s}.open .ar{transform:rotate(180deg)}.open .fab{left:var(--dw)}'
+      + '.scrim{position:absolute;inset:0;z-index:1;background:rgba(15,23,42,.32);opacity:0;visibility:hidden;transition:opacity .25s,visibility 0s linear .25s}.open .scrim{opacity:1;visibility:visible;pointer-events:auto;transition:opacity .25s,visibility 0s}'
+      + '.box{position:absolute;top:0;bottom:0;left:calc(var(--dw) * -1);width:var(--dw);overflow-y:auto;overscroll-behavior:contain;background:#fff;color:#0f172a;padding:18px 20px calc(20px + env(safe-area-inset-bottom));box-shadow:18px 0 50px -20px rgba(0,0,0,.4);z-index:2;visibility:hidden;transition:left .32s cubic-bezier(.2,.8,.2,1),visibility 0s linear .32s}'
+      + '.open .box{left:0;visibility:visible;pointer-events:auto;transition:left .32s cubic-bezier(.2,.8,.2,1),visibility 0s}'
+      + '.hd{display:flex;align-items:center;justify-content:space-between;gap:12px}h2{font-size:18px;font-weight:700;letter-spacing:-.015em}'
+      + '.x{width:34px;height:34px;padding:9px;border-radius:11px;background:#eef1f5;color:#64748b}.x:hover{color:#0f172a}'
+      + '.st{margin:16px 0 20px;padding:16px;border-radius:16px;background:#f4f5f7}.st span{display:block;font-size:13px;color:#64748b}.st b{display:block;margin-top:4px;font-size:28px;font-weight:700;letter-spacing:-.02em;font-variant-numeric:tabular-nums}'
+      + '.bars{display:flex;gap:6px;margin-top:12px}.bars i{flex:1;height:6px;border-radius:3px;background:#d8dde5}.bars i.on{background:#0f172a}.rest .bars i.on{background:#059669}'
+      + 'p{font-size:14px;line-height:1.55;color:#475569;margin-top:10px}a{color:#1d4ed8}'
+      + '@media (prefers-reduced-motion:reduce){*{transition:none!important}}</style>'
+      + '<div class="w"><button type="button" class="fab" aria-haspopup="dialog" aria-expanded="false" aria-label="Ads policy" title="Ads policy"><span class="nm tm"></span><span class="nm">Ads policy</span><i class="ar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9.5 6 6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></i></button>'
+      + '<div class="scrim"></div><section class="box" role="dialog" aria-label="Ads policy"><div class="hd"><h2>Ads policy</h2><button type="button" class="x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>'
+      + '<div class="st"><span class="l"></span><b class="v"></b><div class="bars">' + bars + '</div></div>'
+      + '<p>' + name + ' is free to use, and ads help pay for it.</p>'
+      + '<p>A click on the page can open an ad in a new tab. You can close that tab and carry on; your work here stays open.</p>'
+      + '<p>After ' + cap.n + ' ads, no more ad tabs open for ' + hrs + '. When the time is up, ads can start again the next time you open or refresh the page.</p>'
+      + '<p>The count and the timer are kept only in this browser.</p>'
+      + '<p><a href="/privacy/">Privacy policy</a></p></section></div>';
+    var q = function (s) { return root.querySelector(s); };
+    var w = q('.w'), fab = q('.fab'), box = q('.box'), isOpen = false, last = '';
+    box.inert = true;
+    var two = function (n) { return (n < 10 ? '0' : '') + n; };
+    var draw = function () {
+      var c = capNow(cap), rest = c.n >= cap.n;
+      var left = rest ? Math.max(0, Math.ceil((c.at + cap.h * 3600e3 - Date.now()) / 1000)) : 0;
+      var text = rest ? Math.floor(left / 3600) + ':' + two(Math.floor(left / 60) % 60) + ':' + two(left % 60) : c.n + ' of ' + cap.n;
+      if (text === last) return;
+      last = text;
+      w.classList.toggle('rest', rest);
+      q('.l').textContent = rest ? 'No ad tabs for' : 'Ads opened in this browser';
+      q('.v').textContent = text;
+      q('.tm').textContent = rest ? text : c.n + '/' + cap.n;
+      root.querySelectorAll('.bars i').forEach(function (b, k) { b.className = k < c.n ? 'on' : ''; });
+    };
+    var setOpen = function (v) {
+      if (v === isOpen) return;
+      isOpen = v;
+      draw();
+      w.classList.toggle('open', v);
+      box.inert = !v;
+      fab.setAttribute('aria-expanded', String(v));
+      if (!v && root.activeElement && root.activeElement !== fab) fab.focus({ preventScroll: true });
+    };
+    fab.onclick = function () { setOpen(!isOpen); };
+    q('.x').onclick = q('.scrim').onclick = function () { setOpen(false); };
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setOpen(false); });
+    draw();
+    document.body.appendChild(el);
+    setInterval(function () {
+      if (!el.isConnected) document.body.appendChild(el); // a framework redraw of the page removed it
+      draw();
+    }, 1000);
   }
 
   function start(v) {
@@ -136,7 +225,9 @@
       return sc.z && (sc.z[z[1]] === 1 || sc.z[z[1]] === 0 || typeof sc.z[z[1]] === 'boolean') ? !!sc.z[z[1]] : !!z[2];
     });
     var pops = on.filter(function (z) { return z[0] === 'pop'; }).map(function (z) { return z[1]; });
-    if (pops.length && !watchPops(pops, host in CAPS ? CAPS[host] : CAP)) on = on.filter(function (z) { return z[0] !== 'pop'; });
+    var cap = host in CAPS ? CAPS[host] : CAP;
+    if (pops.length && cap && POLICY[host]) policyTab(POLICY[host], cap);
+    if (pops.length && !watchPops(pops, cap)) on = on.filter(function (z) { return z[0] !== 'pop'; });
     window.CL_AM.active = on.map(function (z) { return z[1]; });
     if (!on.length) return;
     var c = document.createElement('style');
