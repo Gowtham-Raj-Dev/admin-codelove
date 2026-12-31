@@ -8,8 +8,10 @@
  *
  * 1. Switches: the admin's Ads → AdMaven page writes Firestore mt/admaven_switch (public read, owner write):
  *      b = JSON { s: { host: { off: 1, z: { zoneId: 1|0 } } } }
- *    off = no AdMaven at all on that site; z = per-zone override of the site's default. Read once per 5 minutes
- *    per browser (localStorage cl_am_cfg); a slow or failed read uses the last copy, else the site's defaults.
+ *    off = no AdMaven at all on that site; z = per-zone override of the site's default. Read once per minute
+ *    per browser (localStorage cl_am_cfg); a slow or failed read uses the last copy. A first visit has no copy, so it
+ *    waits longer (WAIT1) before it falls back to the site's defaults, which can be the wrong zones.
+ *    An open page reads it again every minute while it is on screen, so a new ad limit shows without a reload.
  * 2. The Floater is moved to the bottom of the screen (AdMaven's default is the top right).
  * 3. Pop limit (CAP below, every site except those in CAPS): after n Pop tabs a visitor gets no more until h hours after the last one. It
  *    works without a reload, so nobody loses the work they have open. Kept in localStorage cl_am_cap, shared by tabs.
@@ -25,7 +27,7 @@
   var site = window.CL_AM && Array.isArray(window.CL_AM.zones) ? window.CL_AM : null;
   if (!site) return; // old "watch" mode callers: nothing to do any more
   var DOC = 'https://firestore.googleapis.com/v1/projects/codelove-analytics/databases/(default)/documents/mt/admaven_switch?key=AIzaSyDxvgBOnJBPpUNgoYk_8Dpk85ahxMrqv5I';
-  var CK = 'cl_am_cfg', TTL = 5 * 60e3, WAIT = 2500;
+  var CK = 'cl_am_cfg', TTL = 60e3, WAIT = 2500, WAIT1 = 15000;
   var CSS = 'html>iframe[style*="position: fixed"][style*="Top;"]{translate:0 calc(100vh - 100% - 30px);translate:0 calc(100dvh - 100% - 30px)}';
   // CAP, CAPS and POLICY are the defaults until the admin saves its own (Ads → AdMaven → Ad limit), kept in the
   // switch doc as lim: { on, n: ads, h: hours, x: [hosts with no limit], t: { host: name } = sites with the tab }.
@@ -74,7 +76,7 @@
     if (c && c.v && Date.now() - c.at < TTL && c.at <= Date.now()) return cb(c.v);
     var done = false;
     var finish = function (v) { if (done) return; done = true; cb(v); };
-    var t = setTimeout(function () { finish(c ? c.v : null); }, WAIT);
+    var t = setTimeout(function () { finish(c ? c.v : null); }, c && c.v ? WAIT : WAIT1);
     fetch(DOC, { cache: 'no-store', credentials: 'omit' }).then(function (r) {
       if (r.status === 404) return {};
       return r.ok ? r.json() : null;
@@ -85,6 +87,17 @@
       clearTimeout(t);
       finish(v);
     }).catch(function () { clearTimeout(t); finish(c ? c.v : null); });
+  }
+
+  /** Keeps cap = this site's limit up to date while the page is open. A limit switched on or off needs a reload. */
+  function follow(cap) {
+    setInterval(function () {
+      if (document.hidden) return;
+      config(function (v) {
+        var c = v && limits(v).cap;
+        if (c) { cap.n = c.n; cap.h = c.h; }
+      });
+    }, TTL + 1000);
   }
 
   function inject(z) {
@@ -218,7 +231,7 @@
       + '<div class="scrim"></div><section class="box" role="dialog" aria-label="Ads policy"><div class="top"><div class="hd"><h2>Ads policy</h2><button type="button" class="x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>'
       + '<div class="dial"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88"/><circle class="p" cx="100" cy="100" r="88" stroke-dasharray="' + RING + '"/></svg><div class="in"><b class="v"></b><span class="l"></span></div></div><p class="when"></p></div>'
       + '<ul>' + row('<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z"/>', 'Ads keep ' + name + ' free', 'A click on the page can open an ad in a new tab.')
-      + row('<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>', cap.n + (cap.n === 1 ? ' ad' : ' ads') + ', then a ' + cap.h + '-hour break', 'After the break, ads can start again when you open or refresh the page.')
+      + row('<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>', '<span class="rule"></span>', 'After the break, ads can start again when you open or refresh the page.')
       + row('<rect x="3.500" y="5" width="17" height="14" rx="2.500"/><path d="M3.500 9.500h17"/>', 'Your work stays open', 'Close the ad tab and carry on where you were.')
       + row('<rect x="5" y="10.500" width="14" height="9.500" rx="2.500"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>', 'Counted in this browser only', 'Another browser or device has its own count.') + '</ul>'
       + '<div class="ft"></div></section></div>';
@@ -237,8 +250,10 @@
       var c = capNow(cap), rest = c.n >= cap.n;
       var left = rest ? Math.max(0, Math.ceil((c.at + cap.h * 3600e3 - Date.now()) / 1000)) : 0;
       var text = rest ? Math.floor(left / 3600) + ':' + two(Math.floor(left / 60) % 60) + ':' + two(left % 60) : c.n + ' of ' + cap.n;
-      if (text === last) return;
-      last = text;
+      var key = text + '|' + cap.n + '|' + cap.h;
+      if (key === last) return;
+      last = key;
+      q('.rule').textContent = cap.n + (cap.n === 1 ? ' ad' : ' ads') + ', then a ' + cap.h + '-hour break';
       w.classList.toggle('rest', rest);
       q('.l').textContent = rest ? 'left with no ad tabs' : 'ads opened';
       q('.p').style.strokeDashoffset = RING * (1 - (rest ? left / (cap.h * 3600) : c.n / cap.n));
@@ -275,6 +290,7 @@
     });
     var pops = on.filter(function (z) { return z[0] === 'pop'; }).map(function (z) { return z[1]; });
     var lim = limits(v), cap = lim.cap;
+    if (pops.length && cap) follow(cap);
     if (pops.length && lim.name) policyTab(lim.name, cap);
     if (pops.length && !watchPops(pops, cap)) on = on.filter(function (z) { return z[0] !== 'pop'; });
     window.CL_AM.active = on.map(function (z) { return z[1]; });
