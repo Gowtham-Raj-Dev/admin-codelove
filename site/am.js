@@ -27,6 +27,8 @@
   var DOC = 'https://firestore.googleapis.com/v1/projects/codelove-analytics/databases/(default)/documents/mt/admaven_switch?key=AIzaSyDxvgBOnJBPpUNgoYk_8Dpk85ahxMrqv5I';
   var CK = 'cl_am_cfg', TTL = 5 * 60e3, WAIT = 2500;
   var CSS = 'html>iframe[style*="position: fixed"][style*="Top;"]{translate:0 calc(100vh - 100% - 30px);translate:0 calc(100dvh - 100% - 30px)}';
+  // CAP, CAPS and POLICY are the defaults until the admin saves its own (Ads → AdMaven → Ad limit), kept in the
+  // switch doc as lim: { on, n: ads, h: hours, x: [hosts with no limit], t: { host: name } = sites with the tab }.
   // Pop limit on every site: n ad tabs, then a break of h hours. CAPS = other rules per site (null = no limit).
   var CAP = { n: 3, h: 2 }, CAPS = { 'models.codelove.in': null };
   // Sites with the "Ads policy" tab: host -> the site's name in its text.
@@ -148,6 +150,16 @@
     return true;
   }
 
+  /** The limit and the tab's site name for this site: the admin's settings, else the defaults above. */
+  function limits(v) {
+    var l = v && v.lim, cap = host in CAPS ? CAPS[host] : CAP, name = POLICY[host];
+    if (l && typeof l === 'object') {
+      cap = l.on && !(Array.isArray(l.x) && l.x.indexOf(host) > -1)
+        ? { n: Math.min(20, Math.max(1, Math.round(l.n) || CAP.n)), h: Math.min(72, Math.max(1, Math.round(l.h) || CAP.h)) } : null;
+      name = l.t && l.t[host];
+    }
+    return { cap: cap, name: cap && name ? String(name).replace(/[<>&"]/g, '') : '' };
+  }
   /** "Ads policy": a slim tab fixed at the bottom left (it can't be dragged) with the ad count or break timer on it, and a drawer. */
   function policyTab(name, cap) {
     var el = document.createElement('div');
@@ -183,10 +195,17 @@
       + '<div class="scrim"></div><section class="box" role="dialog" aria-label="Ads policy"><div class="top"><div class="hd"><h2>Ads policy</h2><button type="button" class="x" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>'
       + '<div class="dial"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88"/><circle class="p" cx="100" cy="100" r="88" stroke-dasharray="' + RING + '"/></svg><div class="in"><b class="v"></b><span class="l"></span></div></div><p class="when"></p></div>'
       + '<ul>' + row('<path d="M12 20s-7.5-4.6-7.5-10A4.3 4.3 0 0 1 12 7.2 4.3 4.3 0 0 1 19.500 10c0 5.400-7.500 10-7.500 10z"/>', 'Ads keep ' + name + ' free', 'A click on the page can open an ad in a new tab.')
-      + row('<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>', cap.n + ' ads, then a ' + cap.h + '-hour break', 'After the break, ads can start again when you open or refresh the page.')
+      + row('<circle cx="12" cy="12" r="8.500"/><path d="M12 7.500V12l3 2"/>', cap.n + (cap.n === 1 ? ' ad' : ' ads') + ', then a ' + cap.h + '-hour break', 'After the break, ads can start again when you open or refresh the page.')
       + row('<rect x="3.500" y="5" width="17" height="14" rx="2.500"/><path d="M3.500 9.500h17"/>', 'Your work stays open', 'Close the ad tab and carry on where you were.')
       + row('<rect x="5" y="10.500" width="14" height="9.500" rx="2.500"/><path d="M8 10.500V8a4 4 0 0 1 8 0v2.500"/>', 'Counted in this browser only', 'Another browser or device has its own count.') + '</ul>'
-      + '<div class="ft"><a href="/privacy/">Privacy policy</a></div></section></div>';
+      + '<div class="ft"></div></section></div>';
+    var priv = document.querySelector('a[href*="privacy"]'); // the site's own link, wherever its privacy page is
+    if (priv) {
+      var pl = document.createElement('a');
+      pl.href = priv.href;
+      pl.textContent = 'Privacy policy';
+      root.querySelector('.ft').appendChild(pl);
+    }
     var q = function (s) { return root.querySelector(s); };
     var w = q('.w'), fab = q('.fab'), box = q('.box'), isOpen = false, last = '';
     box.inert = true;
@@ -201,7 +220,7 @@
       q('.l').textContent = rest ? 'left with no ad tabs' : 'ads opened';
       q('.p').style.strokeDashoffset = RING * (1 - (rest ? left / (cap.h * 3600) : c.n / cap.n));
       q('.p').style.opacity = rest || c.n ? 1 : 0;
-      q('.when').textContent = rest ? 'Break ends at ' + new Date(c.at + cap.h * 3600e3).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : c.n === cap.n - 1 ? 'One more, then a ' + cap.h + '-hour break' : 'After ' + cap.n + ' ads you get a ' + cap.h + '-hour break';
+      q('.when').textContent = rest ? 'Break ends at ' + new Date(c.at + cap.h * 3600e3).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : c.n && c.n === cap.n - 1 ? 'One more, then a ' + cap.h + '-hour break' : 'After ' + cap.n + (cap.n === 1 ? ' ad' : ' ads') + ' you get a ' + cap.h + '-hour break';
       q('.v').textContent = text;
       q('.tm').textContent = rest ? text : c.n + '/' + cap.n;
     };
@@ -232,8 +251,8 @@
       return sc.z && (sc.z[z[1]] === 1 || sc.z[z[1]] === 0 || typeof sc.z[z[1]] === 'boolean') ? !!sc.z[z[1]] : !!z[2];
     });
     var pops = on.filter(function (z) { return z[0] === 'pop'; }).map(function (z) { return z[1]; });
-    var cap = host in CAPS ? CAPS[host] : CAP;
-    if (pops.length && cap && POLICY[host]) policyTab(POLICY[host], cap);
+    var lim = limits(v), cap = lim.cap;
+    if (pops.length && lim.name) policyTab(lim.name, cap);
     if (pops.length && !watchPops(pops, cap)) on = on.filter(function (z) { return z[0] !== 'pop'; });
     window.CL_AM.active = on.map(function (z) { return z[1]; });
     if (!on.length) return;

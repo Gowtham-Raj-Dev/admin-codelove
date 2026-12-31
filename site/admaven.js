@@ -65,7 +65,11 @@
   'use strict';
   const FB = (window.ADMIN_CONFIG || {}).firebase || {};
   const READ = `https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents/mt/admaven_switch?key=${FB.apiKey}`;
-  const blank = () => ({ s: {}, cl: { on: 1, h: 1 }, at: 0 });
+  // lim = the Pop limit and the "Ads policy" tab (am.js limits()): on, n ads, then a break of h hours,
+  // x = hosts with no limit, t = { host: name } with the tab. The defaults here must match am.js.
+  const LIM = () => ({ on: 1, n: 3, h: 2, x: ['models.codelove.in'], t: { 'videocut.codelove.in': 'VideoCut' } });
+  const blank = () => ({ s: {}, cl: { on: 1, h: 1 }, lim: LIM(), at: 0 });
+  const whole = (v, min, max, d) => { const n = Math.round(Number(v)); return n >= min && n <= max ? n : d; };
   function norm(v) {
     const o = blank();
     if (!v || typeof v !== 'object') return o;
@@ -73,6 +77,10 @@
     if (v.cl && typeof v.cl === 'object') {
       const h = Number(v.cl.h);
       o.cl = { on: v.cl.on === 0 || v.cl.on === false ? 0 : 1, h: Number.isFinite(h) && h >= 0 && h <= 168 ? h : 1 };
+    }
+    if (v.lim && typeof v.lim === 'object') {
+      const l = v.lim;
+      o.lim = { on: l.on ? 1 : 0, n: whole(l.n, 1, 20, 3), h: whole(l.h, 1, 72, 2), x: Array.isArray(l.x) ? l.x.filter((h) => typeof h === 'string') : [], t: l.t && typeof l.t === 'object' ? { ...l.t } : {} };
     }
     o.at = Number(v.at) || 0;
     return o;
@@ -112,7 +120,7 @@
       if (!Object.keys(s).length) delete next.s[h];
     }
     next.at = Date.now();
-    const b = JSON.stringify({ s: next.s, cl: next.cl, at: next.at });
+    const b = JSON.stringify({ s: next.s, cl: next.cl, lim: next.lim, at: next.at });
     if (b.length > 5000) throw new Error('Too many switches to save in one place (5,000 characters).');
     await OWN.db().collection('mt').doc('admaven_switch').set({ on: true, s: 'AdMaven switches (read by admin.codelove.in/am.js)', b, at: next.at });
     cur = next;
@@ -142,7 +150,9 @@
     }
   });
   const setClose = (on, h) => save((n) => { n.cl = { on: on ? 1 : 0, h }; });
-  window.ADSW = { load, get: () => cur, override, siteOff, zoneOn, setZone, setSite, setClose };
+  /** Change the Pop limit settings: mut gets { on, n, h, x, t }. */
+  const setLim = (mut) => save((n) => mut(n.lim));
+  window.ADSW = { setLim, load, get: () => cur, override, siteOff, zoneOn, setZone, setSite, setClose };
 })();
 
 (() => {
@@ -315,6 +325,29 @@
       + `<div class="banner warn">${icon('key')}<div><b>No API key yet.</b> In AdMaven open Settings → <b>API Key</b>, copy it and paste it on <a href="${CL.link({ src: 'am', tab: 'setup' })}">Setup</a>. Saved once, it works on every device you sign in on.</div></div>`, false);
   }
 
+  // ---------- Ad limit: how many Pop ads a visitor gets before the break, and the "Ads policy" tab ----------
+  let limOpen = false; // the site list stays open while its switches redraw the page
+  function limitCard(sites) {
+    const L = (ADSW.get() || {}).lim;
+    if (!L) return '';
+    const list = sites.filter((s) => s.zs.some((z) => z.t === 'pop')).sort((a, b) => siteName(a.host).localeCompare(siteName(b.host)));
+    const lim = (h) => !L.x.includes(h), tab = (h) => !!L.t[h];
+    const nLim = list.filter((s) => lim(s.host)).length, nTab = list.filter((s) => lim(s.host) && tab(s.host)).length;
+    const wait = busy.has('lim');
+    const field = (id, label, v, max, picks) => `<div class="lim-f"><label for="${id}">${label}</label><input id="${id}" type="number" inputmode="numeric" min="1" max="${max}" step="1" value="${v}"${wait ? ' disabled' : ''}>
+        <div class="lim-p" role="group" aria-label="${label}">${picks.map((p) => `<button type="button" class="chip" data-lim="pick" data-for="${id}" data-v="${p}">${p}</button>`).join('')}</div></div>`;
+    return `<section class="card lim-card${L.on ? '' : ' is-off'}">
+      <div class="card-head"><div><h2>Ad limit</h2><p class="note">${L.on ? `A visitor gets <b>${L.n} Pop ${L.n === 1 ? 'ad' : 'ads'}</b>, then a <b>${L.h}-hour break</b>, on each site.` : 'Off: no site has a limit, and the "Ads policy" tab is hidden.'}</p></div>${swBtn(!!L.on, 'data-lim="on"', 'Ad limit on all sites', wait)}</div>
+      ${L.on ? `<form class="lim-form" novalidate>${field('limN', 'Ads before the break', L.n, 20, [1, 2, 3, 5])}${field('limH', 'Break, in hours', L.h, 72, [1, 2, 3, 5, 12, 24])}
+        <div class="lim-go"><button class="btn primary" type="submit"${wait ? ' disabled' : ''}>${icon('check')}Save</button><span class="note" id="limMsg" role="status"></span></div></form>
+      <details class="lim-sites"${limOpen ? ' open' : ''}><summary>Choose per site <span class="note">limit on ${nLim} of ${list.length} · Ads policy tab on ${nTab}</span></summary>
+        <div class="lim-tbl"><div class="lim-row lim-hd"><span>Site</span><span>Limit</span><span>Ads policy tab</span></div>
+        ${list.map((s) => `<div class="lim-row"><span class="site-cell">${CL.favicon(s.host)}<span>${esc(siteName(s.host))}</span></span>${swBtn(lim(s.host), `data-lim="site" data-host="${esc(s.host)}"`, `Limit on ${s.host}`, wait)}${swBtn(lim(s.host) && tab(s.host), `data-lim="tab" data-host="${esc(s.host)}"`, `Ads policy tab on ${s.host}`, wait || !lim(s.host))}</div>`).join('')}</div>
+        <p class="note">No limit = AdMaven decides how many Pop ads open. The tab needs the limit, and shows only while Pop runs on that site.</p></details>` : ''}
+      <p class="note">This only limits ads. To stop ads on a site completely, use its switch in the list below. Changes reach the sites within about 5 minutes, on the next page load.</p>
+    </section>`;
+  }
+
   // ---------- Pops opened (our own count) vs counted by AdMaven ----------
   // am.js + t.js write clk "ad {GMT day} :: Pop 1|2|3|4+" into d/{IST day}_{host}. A GMT day runs 05:30–05:30 IST, so
   // it is spread over two IST docs. Counting started partway through POPS_FROM: that day is not complete.
@@ -451,7 +484,7 @@
       + (signed ? '' : `<div class="banner">${icon('key')}<div><b>Sign in to use the switches</b> (Analytics → Sign in). Only the owner can change them.</div></div>`)
       + (errs ? `<div class="banner warn">${icon('alert')}<div>AdMaven didn't answer for ${errs} ${errs === 1 ? 'zone' : 'zones'}: their numbers show as "couldn't load". Reload to try again.</div></div>` : '')
       + (empty ? `<div class="banner">${icon('info')}<div><b>No impressions in this range yet.</b> Ads count only on the live sites, not on localhost.</div></div>` : '')
-      + `<div id="amChart"></div><div id="amPops"></div>
+      + `<div id="amChart"></div>${sw ? limitCard(sites) : ''}<div id="amPops"></div>
         <div class="amc-bar">
           <label class="pop-search amc-q">${icon('search')}<input type="search" id="amQ" placeholder="Search sites" aria-label="Search sites" value="${esc(OF.q)}" autocomplete="off"></label>
           <div class="chips" role="group" aria-label="Show">${chip('all', 'All', sites.length)}${chip('on', 'Ads on', nOn)}${chip('off', 'Ads off', sites.length - nOn)}</div>
@@ -494,7 +527,26 @@
     ovListen = new AbortController();
     const signal = ovListen.signal;
     window.addEventListener('hashchange', () => ovListen && ovListen.abort(), { signal, once: true });
+    const saveLim = (mut) => run('lim', () => ADSW.setLim(mut));
+    app.addEventListener('submit', (e) => {
+      if (!e.target.closest('.lim-form')) return;
+      e.preventDefault();
+      const n = Number($('#limN', app).value), h = Number($('#limH', app).value);
+      const bad = !(Number.isInteger(n) && n >= 1 && n <= 20) ? 'Ads: a whole number from 1 to 20.' : !(Number.isInteger(h) && h >= 1 && h <= 72) ? 'Break: whole hours from 1 to 72.' : '';
+      if (bad) { $('#limMsg', app).textContent = bad; return; }
+      saveLim((l) => { l.n = n; l.h = h; });
+    }, { signal });
+    app.addEventListener('toggle', (e) => { if (e.target.matches && e.target.matches('.lim-sites')) limOpen = e.target.open; }, { signal, capture: true });
     app.addEventListener('click', (e) => {
+      const lb = e.target.closest('[data-lim]');
+      if (lb && !lb.disabled) {
+        const h = lb.dataset.host;
+        if (lb.dataset.lim === 'pick') { $('#' + lb.dataset.for, app).value = lb.dataset.v; $('#limMsg', app).textContent = 'Not saved yet'; }
+        else if (lb.dataset.lim === 'on') saveLim((l) => { l.on = l.on ? 0 : 1; });
+        else if (lb.dataset.lim === 'site') saveLim((l) => { l.x = l.x.includes(h) ? l.x.filter((x) => x !== h) : [...l.x, h]; });
+        else if (lb.dataset.lim === 'tab') saveLim((l) => { if (l.t[h]) delete l.t[h]; else l.t[h] = h === 'videocut.codelove.in' ? 'VideoCut' : siteName(h).split(/ [–(]/)[0]; });
+        return;
+      }
       const b = e.target.closest('[data-act]');
       if (b && !b.disabled && b.closest('.amc')) {
         const host = b.dataset.host;
