@@ -467,7 +467,7 @@
       <p class="note">"1st ad" = the first ad a browser opened on that site that day. "Opened" = the ad tab opened; the visitor may close it before it loads. Our count needs the tracker, so an ad blocker can hide some. Days are GMT (5:30 AM to 5:30 AM IST), like AdMaven's, and its numbers can lag a few hours.</p>`);
 
     const cols = [
-      { key: 'p1', label: '1st ad', num: true, fmt: num }, { key: 'p2', label: '2nd', num: true, fmt: num }, { key: 'p3', label: '3rd', num: true, fmt: num }, { key: 'p4', label: '4th +', num: true, fmt: num },
+      { key: 'p1', label: '1st ad', num: true, fmt: num }, { key: 'p2', label: '2nd', num: true, fmt: num }, { key: 'p3', label: '3rd', num: true, fmt: num }, ...(Object.values(days).some((d) => d.p4) ? [{ key: 'p4', label: '4th +', num: true, fmt: num }] : []),
       { key: 'open', label: 'Opened', num: true, html: (r) => `<b>${num(r.open)}</b>` }, { key: 'am', label: 'AdMaven', num: true, html: (r) => `<b>${num(r.am)}</b>` },
       { key: 'share', label: 'Counted', num: true, html: (r) => share(r) }, { key: 'rev', label: 'Revenue', num: true, fmt: usd },
     ];

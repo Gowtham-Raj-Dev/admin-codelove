@@ -615,3 +615,6 @@ td { padding-top: 11px; padding-bottom: 11px; }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .cmp-sub { width: 100%; font-size: 13px; }
 @media (max-width: 860px) { .cmp-top { grid-template-columns: minmax(0, 1fr); } }
+#cmpSites th, #cmpSites td { padding-left: 9px; padding-right: 9px; }
+#cmpSites th:first-child, #cmpSites td:first-child { padding-left: 20px; }
+#cmpSites th:last-child, #cmpSites td:last-child { padding-right: 20px; }
