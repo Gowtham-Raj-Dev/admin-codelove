@@ -67,7 +67,31 @@
   const READ = `https://firestore.googleapis.com/v1/projects/${FB.projectId}/databases/(default)/documents/mt/admaven_switch?key=${FB.apiKey}`;
   // lim = the Pop limit and the "Ads policy" tab (am.js limits()): on, n ads, then a break of h hours,
   // x = hosts with no limit, t = { host: name } with the tab. The defaults here must match am.js.
-  const LIM = () => ({ on: 1, n: 3, h: 2, x: ['models.codelove.in'], t: { 'videocut.codelove.in': 'VideoCut' } });
+  const TAB_NAMES = {
+    'models.codelove.in': '3D Models',
+    'videocut.codelove.in': 'VideoCut',
+    'downloader.codelove.in': 'Insta Downloader',
+    'linkinbio.codelove.in': 'Link in Bio',
+    'videomaker.codelove.in': 'Video Maker',
+    'minisites.codelove.in': 'Minisites',
+    'apps.codelove.in': 'CodeLove Apps',
+    'toolkit.codelove.in': 'Toolkit',
+    'videotogif.codelove.in': 'Video to GIF',
+    'videotoimages.codelove.in': 'Video to Images',
+    'satisfying-video-maker.codelove.in': 'Satisfying Video Maker',
+    'utubeflow.codelove.in': 'UTubeFlow',
+    'noiseremover.codelove.in': 'Noise Remover',
+    'audiototext.codelove.in': 'Audio to Text',
+    'audiotranslator.codelove.in': 'Audio Translator',
+    'webly.codelove.in': 'Webly',
+    'icons.codelove.in': 'VectorIcons',
+    'hdri.codelove.in': 'HDRI Studio',
+    'pbr-textures.codelove.in': 'PBR Textures',
+    'games.codelove.in': 'CodeLove Games',
+    'voltarc.codelove.in': 'VOLTARC',
+    'javaplay.codelove.in': 'JavaPlay'
+  };
+  const LIM = () => ({ on: 1, n: 3, h: 2, x: [], t: { ...TAB_NAMES } });
   const blank = () => ({ s: {}, cl: { on: 1, h: 1 }, lim: LIM(), at: 0 });
   const whole = (v, min, max, d) => { const n = Math.round(Number(v)); return n >= min && n <= max ? n : d; };
   function norm(v) {
@@ -152,7 +176,7 @@
   const setClose = (on, h) => save((n) => { n.cl = { on: on ? 1 : 0, h }; });
   /** Change the Pop limit settings: mut gets { on, n, h, x, t }. */
   const setLim = (mut) => save((n) => mut(n.lim));
-  window.ADSW = { setLim, load, get: () => cur, override, siteOff, zoneOn, setZone, setSite, setClose };
+  window.ADSW = { TAB_NAMES, setLim, load, get: () => cur, override, siteOff, zoneOn, setZone, setSite, setClose };
 })();
 
 (() => {
@@ -544,7 +568,7 @@
         if (lb.dataset.lim === 'pick') { $('#' + lb.dataset.for, app).value = lb.dataset.v; $('#limMsg', app).textContent = 'Not saved yet'; }
         else if (lb.dataset.lim === 'on') saveLim((l) => { l.on = l.on ? 0 : 1; });
         else if (lb.dataset.lim === 'site') saveLim((l) => { l.x = l.x.includes(h) ? l.x.filter((x) => x !== h) : [...l.x, h]; });
-        else if (lb.dataset.lim === 'tab') saveLim((l) => { if (l.t[h]) delete l.t[h]; else l.t[h] = h === 'videocut.codelove.in' ? 'VideoCut' : siteName(h).split(/ [–(]/)[0]; });
+        else if (lb.dataset.lim === 'tab') saveLim((l) => { if (l.t[h]) delete l.t[h]; else l.t[h] = ADSW.TAB_NAMES[h] || siteName(h); });
         return;
       }
       const b = e.target.closest('[data-act]');

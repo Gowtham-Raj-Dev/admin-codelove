@@ -30,9 +30,32 @@
   // CAP, CAPS and POLICY are the defaults until the admin saves its own (Ads → AdMaven → Ad limit), kept in the
   // switch doc as lim: { on, n: ads, h: hours, x: [hosts with no limit], t: { host: name } = sites with the tab }.
   // Pop limit on every site: n ad tabs, then a break of h hours. CAPS = other rules per site (null = no limit).
-  var CAP = { n: 3, h: 2 }, CAPS = { 'models.codelove.in': null };
+  var CAP = { n: 3, h: 2 }, CAPS = {};
   // Sites with the "Ads policy" tab: host -> the site's name in its text.
-  var POLICY = { 'videocut.codelove.in': 'VideoCut' };
+  var POLICY = {
+    'models.codelove.in': '3D Models',
+    'videocut.codelove.in': 'VideoCut',
+    'downloader.codelove.in': 'Insta Downloader',
+    'linkinbio.codelove.in': 'Link in Bio',
+    'videomaker.codelove.in': 'Video Maker',
+    'minisites.codelove.in': 'Minisites',
+    'apps.codelove.in': 'CodeLove Apps',
+    'toolkit.codelove.in': 'Toolkit',
+    'videotogif.codelove.in': 'Video to GIF',
+    'videotoimages.codelove.in': 'Video to Images',
+    'satisfying-video-maker.codelove.in': 'Satisfying Video Maker',
+    'utubeflow.codelove.in': 'UTubeFlow',
+    'noiseremover.codelove.in': 'Noise Remover',
+    'audiototext.codelove.in': 'Audio to Text',
+    'audiotranslator.codelove.in': 'Audio Translator',
+    'webly.codelove.in': 'Webly',
+    'icons.codelove.in': 'VectorIcons',
+    'hdri.codelove.in': 'HDRI Studio',
+    'pbr-textures.codelove.in': 'PBR Textures',
+    'games.codelove.in': 'CodeLove Games',
+    'voltarc.codelove.in': 'VOLTARC',
+    'javaplay.codelove.in': 'JavaPlay'
+  };
   var host = location.hostname.replace(/^www\./, '').toLowerCase();
   var siteFallback = typeof site.fallback === 'function' ? site.fallback : null;
   var fallback = function () { try { if (siteFallback) siteFallback(); } catch (e) { /* nothing more to do */ } };
