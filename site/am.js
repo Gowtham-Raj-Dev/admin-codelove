@@ -11,7 +11,7 @@
  *    off = no AdMaven at all on that site; z = per-zone override of the site's default. Read once per 5 minutes
  *    per browser (localStorage cl_am_cfg); a slow or failed read uses the last copy, else the site's defaults.
  * 2. The Floater is moved to the bottom of the screen (AdMaven's default is the top right).
- * 3. Pop limit (CAPS below, per site): after n Pop tabs a visitor gets no more until h hours after the last one. It
+ * 3. Pop limit (CAP below, every site except those in CAPS): after n Pop tabs a visitor gets no more until h hours after the last one. It
  *    works without a reload, so nobody loses the work they have open. Kept in localStorage cl_am_cap, shared by tabs.
  * 4. Pop counter: every Pop tab that opens is counted through t.js (window.clAd) as this browser's 1st, 2nd, 3rd …
  *    of the GMT day, so the admin can put our count next to AdMaven's.
@@ -25,8 +25,8 @@
   var DOC = 'https://firestore.googleapis.com/v1/projects/codelove-analytics/databases/(default)/documents/mt/admaven_switch?key=AIzaSyDxvgBOnJBPpUNgoYk_8Dpk85ahxMrqv5I';
   var CK = 'cl_am_cfg', TTL = 5 * 60e3, WAIT = 2500;
   var CSS = 'html>iframe[style*="position: fixed"][style*="Top;"]{translate:0 calc(100vh - 100% - 30px);translate:0 calc(100dvh - 100% - 30px)}';
-  // Pop limit per site: n ad tabs, then a break of h hours. A site that is not listed has no limit.
-  var CAPS = { 'videocut.codelove.in': { n: 3, h: 5 } };
+  // Pop limit on every site: n ad tabs, then a break of h hours. CAPS = other rules per site (null = no limit).
+  var CAP = { n: 3, h: 5 }, CAPS = { 'models.codelove.in': null };
   var host = location.hostname.replace(/^www\./, '').toLowerCase();
   var siteFallback = typeof site.fallback === 'function' ? site.fallback : null;
   var fallback = function () { try { if (siteFallback) siteFallback(); } catch (e) { /* nothing more to do */ } };
@@ -136,7 +136,7 @@
       return sc.z && (sc.z[z[1]] === 1 || sc.z[z[1]] === 0 || typeof sc.z[z[1]] === 'boolean') ? !!sc.z[z[1]] : !!z[2];
     });
     var pops = on.filter(function (z) { return z[0] === 'pop'; }).map(function (z) { return z[1]; });
-    if (pops.length && !watchPops(pops, CAPS[host] || null)) on = on.filter(function (z) { return z[0] !== 'pop'; });
+    if (pops.length && !watchPops(pops, host in CAPS ? CAPS[host] : CAP)) on = on.filter(function (z) { return z[0] !== 'pop'; });
     window.CL_AM.active = on.map(function (z) { return z[1]; });
     if (!on.length) return;
     var c = document.createElement('style');
