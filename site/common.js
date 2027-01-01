@@ -15,16 +15,18 @@
   const num = (n) => nf.format(Math.round(n || 0));
   const compact = (n) => new Intl.NumberFormat('en', { notation: 'compact', maximumFractionDigits: 1 }).format(n || 0);
   const pct = (n) => (n == null || !isFinite(n) ? '–' : (n * 100).toFixed(1) + '%');
+  // Hours are never turned into days (the owner's choice): 29h 5m, 314 hrs, 1.2K hrs.
+  const hrs = (h) => (h < 1000 ? String(Math.floor(h)) : compact(h));
   function dur(sec) {
     sec = Math.round(sec || 0);
     if (sec < 60) return sec + 's';
     const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = sec % 60;
-    if (h >= 24) { const d = Math.floor(h / 24); return `${d}d ${h % 24}h`; }
+    if (h >= 100) return `${hrs(h)} hrs`;
     if (h) return `${h}h ${m}m`;
     return `${m}m ${String(s).padStart(2, '0')}s`;
   }
   // Axis tick labels. Ticks are multiples of a step from axisMax(), so they come out whole.
-  const durAxis = (v) => { v = Math.round(v); return v && v % 86400 === 0 ? v / 86400 + 'd' : v && v % 3600 === 0 ? v / 3600 + 'h' : v && v % 60 === 0 ? v / 60 + 'm' : v + 's'; };
+  const durAxis = (v) => { v = Math.round(v); return v && v % 3600 === 0 ? hrs(v / 3600) + 'h' : v && v % 60 === 0 ? v / 60 + 'm' : v + 's'; };
   durAxis.kind = 'dur';
   const pctAxis = (v) => Math.round(v * 100) + '%';
   pctAxis.kind = 'pct';
@@ -293,11 +295,11 @@
     for (const m of [1, 2, 2.5, 5]) { const s = m * p; if (s >= raw * 0.9999 && (!whole || Number.isInteger(s))) return s; }
     return 10 * p;
   }
-  const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 21600, 43200, 86400, 172800, 345600, 604800, 1209600, 2592000];
+  const TIME_STEPS = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200, 10800, 18000];
   function axisMax(v, kind, n = 4) {
     if (!(v > 0)) return kind === 'pct' ? 1 : kind === 'dur' ? 60 * n : n;
     const raw = v / n;
-    if (kind === 'dur') return (TIME_STEPS.find((t) => t >= raw) || niceStep(raw / 86400, true) * 86400) * n;
+    if (kind === 'dur') return (TIME_STEPS.find((t) => t >= raw) || niceStep(raw / 3600, true) * 3600) * n;
     if (kind === 'pct') return Math.min(1, niceStep(raw) * n);
     return niceStep(raw, true) * n;
   }

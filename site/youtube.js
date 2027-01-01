@@ -10,7 +10,7 @@
   const OWNER = CFG.ownerEmail || '';
   const app = $('#app');
   const EVERY = 120000;
-  const COLORS = ['#3b82f6', '#f59e0b', '#a855f7', '#10b981'];
+  const COLORS = ['#3b82f6', '#f59e0b', '#a855f7', '#10b981', '#ef4444'];
   const PERIODS = [[7, 'Last 7 days'], [28, 'Last 28 days'], [90, 'Last 90 days']];
 
   let data = null, first = null, timer = 0, asking = null;

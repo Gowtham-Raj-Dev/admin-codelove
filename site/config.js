@@ -99,6 +99,7 @@ window.ADMIN_CONFIG = {
     'UCtlDeUnpHcZ6aZ2pxfXKqAQ': 'Ulagam Ippo',
     'UCaT75hXNwrj_v7qwbZezg2w': 'Decrypted Things',
     'UC33c06OlIA1U-vrY04hN3WQ': 'Eppadi Nu Paarkalam',
+    'UC_cRjxI0DDXmxxXp44Zz6Dg': '3D Kathaigal',
   },
 
   // {link} in a mail for a source that is not a *.codelove.in host (hosts link to themselves).
