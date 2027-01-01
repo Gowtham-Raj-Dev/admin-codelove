@@ -219,31 +219,33 @@
   }
 
   var timer = null;
-  var verified = !!lg('cl_hv2_' + site);
+  var verified = !!lg('cl_hv3_' + site);
   var mouseOrigin = null;
   function flushSoon() {
     if (!verified) return;
     clearTimeout(timer);
     timer = setTimeout(function () { flush(false); }, 2000);
   }
+  // Nothing is sent before a real touch, click, key, wheel or mouse move. Time on the page and scrolling are not
+  // proof: crawlers that render pages wait several seconds and scroll by script (495 such "visitors" on 2027-01-01).
   function verifyHuman() {
     if (verified) return;
     verified = true;
-    ls('cl_hv2_' + site, '1');
+    ls('cl_hv3_' + site, '1');
     flushSoon();
   }
 
   // time on page: seconds while visible and active (or media playing)
   var lastActive = Date.now(), lastTick = Date.now(), secAcc = 0;
   ['pointerdown', 'keydown', 'touchstart', 'wheel'].forEach(function (ev) {
-    addEventListener(ev, function () { lastActive = Date.now(); verifyHuman(); }, { passive: true, capture: true });
+    addEventListener(ev, function (e) { lastActive = Date.now(); if (e.isTrusted) verifyHuman(); }, { passive: true, capture: true });
   });
   addEventListener('scroll', function () {
     lastActive = Date.now();
-    if ((window.scrollY || document.documentElement.scrollTop || 0) > 10) verifyHuman();
   }, { passive: true, capture: true });
   addEventListener('mousemove', function (e) {
     lastActive = Date.now();
+    if (!e.isTrusted) return;
     if (!mouseOrigin) { mouseOrigin = { x: e.clientX, y: e.clientY }; return; }
     if (Math.abs(e.clientX - mouseOrigin.x) + Math.abs(e.clientY - mouseOrigin.y) > 14) verifyHuman();
   }, { passive: true, capture: true });
@@ -253,7 +255,6 @@
     var playing = false;
     try { playing = Array.prototype.some.call(document.querySelectorAll('video,audio'), function (m) { return !m.paused && !m.ended; }); } catch (e) { }
     if (document.visibilityState === 'visible' && (now - lastActive < IDLE_MS || playing)) secAcc += dt;
-    if (!verified && document.visibilityState === 'visible' && document.hasFocus() && secAcc >= 4500) verifyHuman();
   }
   setInterval(tick, 1000);
   function takeSeconds() {
@@ -268,7 +269,7 @@
   }
 
   addEventListener('click', function (e) {
-    verifyHuman();
+    if (e.isTrusted) verifyHuman();
     var el = e.target && e.target.closest && e.target.closest('a,button,[role=button],input[type=submit],input[type=button],summary,select,label');
     if (!el) return;
     // data-cl lets a site give a button a fixed label for the dashboard (e.g. VOLTARC's "Play · gm" per game source).

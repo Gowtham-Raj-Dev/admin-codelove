@@ -6,7 +6,6 @@
   'use strict';
   const { $, $$, store, num, compact, dur, durAxis, esc, div, iso, parseIso, addDays, istToday, fmtDate, rangeText, eachDay, kpiChart, columns, sparkline, deltaHtml, table, barList, favicon, icon, pageHead, loading, paint, el } = CL;
   const hideBots = () => store.get('cl_own_hide_bots') !== '0';
-  const isBotSpike = (t) => !!(t && (t.u || 0) >= 10 && div(t.sec || 0, t.u) <= 5 && ((t.c || 0) <= 1 || div(t.c || 0, t.u) < 0.02));
   const ADMIN = window.ADMIN_CONFIG || {};
   const CFG = ADMIN.firebase || {};
   const OWNER = ADMIN.ownerEmail || '';
@@ -52,12 +51,14 @@
   function addT(a, t) { if (t) for (const k in a) a[k] += t[k] || 0; }
   function addMap(a, m) { if (m) for (const k in m) a[k] = (a[k] || 0) + (m[k] || 0); }
 
+  // A day document without its crawler visits (bots.js), unless the admin chose "Show raw".
+  const shown = (d) => (hideBots() ? BOTS.clean(d).doc : d) || {};
+
   // Aggregate a date range into per-site stats (+ previous period totals).
   async function load(R, onlySite) {
     const raw = await getDays(R.prevStart, R.end);
     const sites = {};
     const get = (site) => (sites[site] ||= { site, host: hostOf(site), cur: T0(), prev: T0(), daily: {}, pages: {}, h: {}, r: {}, dev: {}, tz: {}, clk: {}, br: {}, q: {}, sq: {}, en: {}, fq: {}, botDays: [] });
-    const filtering = hideBots();
     // Every listed site gets a card, even with no data yet.
     if (onlySite) get(onlySite); else (ADMIN.sites || []).forEach((h) => get(siteOf(h)));
     for (const day in raw) {
@@ -65,12 +66,12 @@
       for (const site in raw[day]) {
         // All-sites views: only *.codelove.in (localhost = test data, only on its own page).
         if (onlySite ? site !== onlySite : !/(^|_)codelove_in$/.test(site)) continue;
-        const d = raw[day][site] || {}, S = get(site);
-        const spike = isBotSpike(d.t);
-        if (spike && inCur) {
-          S.botDays.push({ day, site, host: hostOf(site), u: d.t.u || 0, v: d.t.v || 0, sec: d.t.sec || 0, c: d.t.c || 0 });
+        const S = get(site), d = shown(raw[day][site]);
+        if (inCur) {
+          const { u, v, sec, c, whole } = BOTS.clean(raw[day][site]);
+          if (u) S.botDays.push({ day, site, host: hostOf(site), u, v, sec, c, whole });
         }
-        if (filtering && spike) continue;
+        if (!d.t) continue;
         if (!inCur) { addT(S.prev, d.t); continue; }
         addT(S.cur, d.t);
         S.daily[day] = { ...T0(), ...(d.t || {}) };
@@ -236,17 +237,17 @@
 
   function botNoticeBar(sites) {
     const bots = sites.flatMap((s) => s.botDays || []);
-    const filtering = hideBots();
+    const filtering = hideBots(), purgeable = bots.filter((b) => b.whole); // never delete a day that also has real visitors
     if (!bots.length && filtering) return null;
     const totalBotsU = bots.reduce((a, b) => a + b.u, 0);
     const bar = el('section', 'card', `<div class="card-head" style="gap:10px;flex-wrap:wrap">
       <div>
         <h2>${filtering ? 'Crawler spikes filtered automatically' : 'Showing raw data (including crawler spikes)'}</h2>
-        <span class="note">${bots.length ? `${num(bots.length)} day${bots.length > 1 ? 's' : ''} (${num(totalBotsU)} visitors, ≤5s/visitor, ≤1 click) ${filtering ? 'hidden from totals' : 'included in totals'}.` : 'No crawler spike days in this range.'}</span>
+        <span class="note">${bots.length ? `${num(bots.length)} day${bots.length > 1 ? 's' : ''} (${num(totalBotsU)} crawler visitors: a few seconds each, no clicks) ${filtering ? 'hidden from totals' : 'included in totals'}.` : 'No crawler spike days in this range.'}</span>
       </div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button type="button" class="btn" id="toggleBotsBtn">${filtering ? 'Show raw' : 'Hide bot spikes'}</button>
-        ${bots.length ? `<button type="button" class="btn" id="purgeBotsBtn">Purge ${bots.length} bot day${bots.length > 1 ? 's' : ''} from DB</button>` : ''}
+        ${purgeable.length ? `<button type="button" class="btn" id="purgeBotsBtn">Purge ${purgeable.length} bot day${purgeable.length > 1 ? 's' : ''} from DB</button>` : ''}
       </div>
     </div>`);
     const tog = $('#toggleBotsBtn', bar);
@@ -260,17 +261,17 @@
     const purge = $('#purgeBotsBtn', bar);
     if (purge) {
       purge.onclick = async () => {
-        if (!confirm(`Delete ${bots.length} bot-spike day document(s) from Firestore?`)) return;
+        if (!confirm(`Delete ${purgeable.length} bot-spike day document(s) from Firestore?`)) return;
         purge.disabled = true;
         purge.textContent = 'Purging…';
         try {
-          await Promise.all(bots.map((b) => db.collection('d').doc(`${b.day}_${b.site}`).delete()));
+          await Promise.all(purgeable.map((b) => db.collection('d').doc(`${b.day}_${b.site}`).delete()));
           cache.clear();
           window.dispatchEvent(new HashChangeEvent('hashchange'));
         } catch (err) {
           alert('Failed to delete: ' + (err && err.message || err));
           purge.disabled = false;
-          purge.textContent = `Purge ${bots.length} bot day${bots.length > 1 ? 's' : ''} from DB`;
+          purge.textContent = `Purge ${purgeable.length} bot day${purgeable.length > 1 ? 's' : ''} from DB`;
         }
       };
     }
@@ -304,12 +305,11 @@
     if (!alive()) return;
 
     // agg[month][source] = { v, sites: { host: visits } }
-    const only = host ? siteOf(host) : null, filtering = hideBots(), agg = {};
+    const only = host ? siteOf(host) : null, agg = {};
     for (const day in raw) {
       for (const site in raw[day]) {
         if (only ? site !== only : !/(^|_)codelove_in$/.test(site)) continue;
-        const d = raw[day][site] || {};
-        if (filtering && isBotSpike(d.t)) continue;
+        const d = shown(raw[day][site]);
         const M = (agg[day.slice(0, 7)] ||= {});
         for (const k in d.r || {}) {
           const n = d.r[k] || 0;
@@ -769,7 +769,7 @@
     const rows = (ADMIN.sites || []).map((host) => {
       const site = siteOf(host);
       let last = '', views = 0, users = 0;
-      for (const day of Object.keys(raw).sort()) { const t = raw[day][site] && raw[day][site].t; if (t && (t.v || t.sec)) { last = day; views += t.v || 0; users += t.u || 0; } }
+      for (const day of Object.keys(raw).sort()) { const t = shown(raw[day][site]).t; if (t && (t.v || t.sec)) { last = day; views += t.v || 0; users += t.u || 0; } }
       return { host, last, views, users };
     });
     const ok = rows.filter((r) => r.last).length;
@@ -783,7 +783,7 @@
       <section class="card health"><div class="card-head"><h2>Sites sending data · last 7 days</h2><span class="note">${esc(fmtDate(start))} – ${esc(fmtDate(end))}</span></div><div class="tbl"></div></section>`);
     table($('.health .tbl', app), [
       { key: 'host', label: 'Site', html: (r) => `<span class="site-cell">${favicon(r.host)}${siteLink(r.host)}</span>` },
-      { key: 'last', label: 'Status', html: (r) => (r.last ? `<span class="status on">Receiving</span>` : '<span class="status" title="No human visit counted in the last 7 days. t.js only counts a visit after a scroll, click, key, mouse move or 4.5 s of focus, so bots are not counted.">No visits in 7 days</span>') },
+      { key: 'last', label: 'Status', html: (r) => (r.last ? `<span class="status on">Receiving</span>` : '<span class="status" title="No human visit counted in the last 7 days. t.js only counts a visit after a touch, click, key, wheel or mouse move, so bots are not counted.">No visits in 7 days</span>') },
       { key: 'last2', label: 'Last data', html: (r) => (r.last ? esc(r.last === end ? 'Today' : fmtDate(r.last)) : '<span class="muted">–</span>') },
       { key: 'users', label: 'Visitors (7d)', num: true, fmt: num },
       { key: 'views', label: 'Views (7d)', num: true, fmt: num, bar: true },

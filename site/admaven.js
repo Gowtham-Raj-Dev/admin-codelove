@@ -1052,7 +1052,7 @@
   async function loadDays(host, from, to) {
     const key = host.replace(/\./g, '_'), db = OWN.db(), want = [];
     eachDay(from, to, (d) => { if (!dayCache.has(d + key)) want.push(d); });
-    await Promise.all(want.map((d) => db.collection('d').doc(`${d}_${key}`).get().then((s) => dayCache.set(d + key, s.exists ? (s.data().t || {}) : null))));
+    await Promise.all(want.map((d) => db.collection('d').doc(`${d}_${key}`).get().then((s) => dayCache.set(d + key, s.exists ? (BOTS.clean(s.data()).doc.t || {}) : null))));
     const out = {};
     eachDay(from, to, (d) => { out[d] = dayCache.get(d + key) || null; });
     return out;
