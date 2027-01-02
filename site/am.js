@@ -36,6 +36,7 @@
   // Sites with the "Ads policy" tab: host -> the site's name in its text.
   var POLICY = {
     'models.codelove.in': '3D Models',
+    '3ddesigns.codelove.in': '3D Designs',
     'videocut.codelove.in': 'VideoCut',
     'downloader.codelove.in': 'Insta Downloader',
     'linkinbio.codelove.in': 'Link in Bio',

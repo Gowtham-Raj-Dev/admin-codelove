@@ -665,7 +665,8 @@
     ['gowtham.codelove.in', 'Gowtham', 'Profile', 'Creator portfolio & 3D experiments']
   ];
   function allowNetItem(x) {
-    return !(host === 'codelove.in' && x.h === 'downloader.codelove.in');
+    // codelove.in never links these sites with AdMaven ads (AdSense review)
+    return !(host === 'codelove.in' && (x.h === 'downloader.codelove.in' || x.h === '3ddesigns.codelove.in'));
   }
   function defaultHostMode(h) {
     return (h === 'linkinbio.codelove.in' || h === 'minisites.codelove.in') ? 'user' : 'on';

@@ -293,7 +293,7 @@ window.ADMIN_CONFIG = {
     // only when that fails and nothing was saved yet (rate on 2026-12-15). Ads → Setup can set your own rate.
     usdInr: 92.27,
     // Day the AdMaven ads went live on each site (IST). "Before vs after ads" compares traffic around it.
-    started: { 'models.codelove.in': '2026-12-08', 'downloader.codelove.in': '2026-12-08' },
+    started: { 'models.codelove.in': '2026-12-08', 'downloader.codelove.in': '2026-12-08', '3ddesigns.codelove.in': '2027-01-02' },
   },
 
   // Ads → Ads status (#/admaven/status, adstatus.js): which ads run on every site, and why.
@@ -317,6 +317,10 @@ window.ADMIN_CONFIG = {
       ads: [{ t: 'pop', zone: '1738976', on: true }, { t: 'floater', zone: '1738977', on: true }, { t: 'adsense', on: false }],
       why: 'Biggest traffic site: the ads pay for its hosting. The owner wants Pop + Floater both on here (2026-12-15); the AdSense tag was removed so it never sits next to a popunder. It shows a small "ads note" popup that explains why there are ads.',
       switch: 'three-d-models/public/am-boot.js (AdSense: src/lib/adsense.ts)' },
+    { host: '3ddesigns.codelove.in', since: '2027-01-02',
+      ads: [{ t: 'pop', zone: '1744880', on: true }, { t: 'floater', zone: '1744881', on: true }, { t: 'adsense', on: false }],
+      why: 'The owner wants Pop + Floater both on here, like 3D Models (2027-01-02). No AdSense tag, and codelove.in does not link to this site.',
+      switch: 'three-d-designs/src/lib/admaven.ts' },
     { host: 'downloader.codelove.in', since: '2026-12-08',
       ads: [{ t: 'pop', zone: '1738974', on: true }, { t: 'push', zone: '1738975', on: true }, { t: 'inter', zone: '1739101', on: true }, { t: 'lightbox', zone: '1739102', on: true }, { t: 'adsense', on: false }],
       why: 'AdSense is never allowed here (a downloader is a copyright-policy risk for the whole account), so AdMaven runs every format (the owner wants the Pop and the Floater-style 1738975 both on). This was the first AdMaven test site.',
