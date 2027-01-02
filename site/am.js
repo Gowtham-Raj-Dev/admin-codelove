@@ -166,6 +166,13 @@
       };
     }
     var stop = function () {
+      if (!stopped) {
+        // AdMaven keeps laying see-through boxes over the page's buttons, links, sliders and canvases; with no ad left to open they only
+        // swallow the clicks, so the site's buttons look dead. Hide them for as long as this page is open.
+        var css = document.createElement('style');
+        css.textContent = 'div[style*="z-index: 2147483647"][style*="position: fixed"]:empty:not([id]):not([class]):not([data-cl-ads]){display:none!important}';
+        document.head.appendChild(css);
+      }
       stopped = true;
       heard.splice(0).forEach(function (l) { remove.call(document, l[0], l[1], l[2]); });
     };
